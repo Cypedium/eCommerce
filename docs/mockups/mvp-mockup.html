@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MVP mockup – Storefront and admin</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --ink: #16181d;
+    --ink-2: #4b5160;
+    --ink-3: #8a90a0;
+    --line: #e3e6ec;
+    --accent: #1f6f5c;
+    --accent-ink: #ffffff;
+    --accent-soft: #e4f2ee;
+    --warn: #b7791f;
+    --warn-soft: #fdf3e1;
+    --bad: #b42318;
+    --bad-soft: #fdecea;
+    --ok: #1f7a3d;
+    --ok-soft: #e6f4ea;
+    --info: #2457a6;
+    --info-soft: #e7eefa;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); font-size: 14px; line-height: 1.45; }
+  button { font: inherit; cursor: pointer; }
+  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  h1, h2, h3 { margin: 0; line-height: 1.2; }
+  h1 { font-size: 24px; }
+  h2 { font-size: 18px; }
+  h3 { font-size: 15px; }
+  .muted { color: var(--ink-2); }
+  .faint { color: var(--ink-3); font-size: 12px; }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+
+  /* Mockup switcher */
+  .switcher {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 16px;
+    padding: 8px 20px; background: #101318; color: #cfd3dc; font-size: 12px;
+  }
+  .switcher strong { color: #fff; font-weight: 600; }
+  .seg { display: inline-flex; background: #232831; border-radius: 8px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: #cfd3dc; padding: 5px 12px; border-radius: 6px; }
+  .seg button.on { background: #fff; color: #101318; font-weight: 600; }
+  .switcher .spacer { flex: 1; }
+
+  .btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 8px 14px; border-radius: 8px; font-weight: 500; }
+  .btn:hover { border-color: #c9ced8; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn.block { width: 100%; padding: 11px; }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .pad { padding: 18px; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.info { background: var(--info-soft); color: var(--info); }
+  .pill.neutral { background: #eef0f4; color: var(--ink-2); }
+
+  .view { display: none; }
+  .view.on { display: block; }
+
+  /* ---------- Storefront ---------- */
+  .sf-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+  .sf-header .inner { max-width: 1120px; margin: 0 auto; display: flex; align-items: center; gap: 24px; padding: 14px 20px; }
+  .logo { font-weight: 800; font-size: 20px; letter-spacing: -.02em; color: var(--ink); }
+  .logo span { color: var(--accent); }
+  .search { flex: 1; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; color: var(--ink-3); background: var(--bg); }
+  .sf-actions { display: flex; align-items: center; gap: 14px; }
+  .user-chip { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+  .cart-btn { position: relative; }
+  .cart-count { position: absolute; top: -6px; right: -6px; background: var(--accent); color: #fff; border-radius: 999px; font-size: 11px; min-width: 18px; height: 18px; display: grid; place-items: center; padding: 0 5px; }
+  .sf-main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; }
+  .crumbs { color: var(--ink-3); font-size: 12px; margin-bottom: 14px; }
+  .crumbs a { color: var(--ink-2); }
+
+  .hero { display: flex; justify-content: space-between; align-items: end; margin-bottom: 18px; }
+  .chips { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: var(--surface); padding: 6px 12px; border-radius: 999px; color: var(--ink-2); }
+  .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+  .product { overflow: hidden; cursor: pointer; transition: transform .12s; }
+  .product:hover { transform: translateY(-2px); }
+  .thumb { aspect-ratio: 4/3; display: grid; place-items: center; font-size: 54px; }
+  .product .body { padding: 14px; display: grid; gap: 6px; }
+  .price { font-weight: 700; font-size: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+  .pdp { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; }
+  .pdp .thumb { aspect-ratio: 1/1; border-radius: var(--radius); font-size: 120px; }
+  .pdp-info { display: grid; gap: 14px; align-content: start; }
+  .qty { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .qty button { border: 0; background: var(--surface); width: 34px; height: 36px; }
+  .qty span { width: 40px; display: grid; place-items: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  .spec { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; font-size: 13px; }
+  .spec dt { color: var(--ink-3); }
+  .spec dd { margin: 0; }
+
+  .checkout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; align-items: start; }
+  .line { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .line:last-child { border-bottom: 0; }
+  .line .thumb { width: 64px; height: 64px; aspect-ratio: auto; border-radius: 8px; font-size: 30px; }
+  .totals { display: grid; gap: 8px; }
+  .totals .row.total { font-weight: 700; font-size: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .option { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; }
+  .option.on { border-color: var(--accent); background: var(--accent-soft); }
+  .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink-3); margin-top: 2px; flex: none; }
+  .option.on .radio { border: 5px solid var(--accent); }
+  .pay-box { border: 1px dashed #b9bfcc; border-radius: 8px; padding: 14px; background: #fbfbfc; margin-top: 10px; display: grid; gap: 8px; }
+  .pay-badge { display: inline-block; background: #ffb3c7; color: #17120f; font-weight: 800; padding: 3px 10px; border-radius: 6px; font-size: 13px; }
+  .test-tag { font-size: 11px; font-weight: 600; color: var(--warn); background: var(--warn-soft); padding: 2px 8px; border-radius: 6px; }
+  .section-label { font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 4px; }
+
+  .status-wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+  .steps { display: grid; gap: 0; }
+  .step { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; position: relative; padding-bottom: 20px; }
+  .step:last-child { padding-bottom: 0; }
+  .step .dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); display: grid; place-items: center; font-size: 12px; color: #fff; z-index: 1; }
+  .step::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--line); }
+  .step:last-child::before { display: none; }
+  .step.done .dot { background: var(--accent); border-color: var(--accent); }
+  .step.done::before { background: var(--accent); }
+  .step.active .dot { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .step.active .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .3; } to { opacity: 1; } }
+  .step .t { font-weight: 600; }
+  .step.pending .t { color: var(--ink-3); font-weight: 500; }
+  .tracking { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .tracking div { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+
+  /* ---------- Admin ---------- */
+  .admin { display: grid; grid-template-columns: 232px 1fr; min-height: calc(100vh - 41px); }
+  .side { background: #13161c; color: #c7ccd6; padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .side .logo { color: #fff; padding: 4px 10px 16px; font-size: 18px; }
+  .side .logo span { color: #6fd0b5; }
+  .nav-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #6d7482; padding: 14px 10px 6px; }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; color: #c7ccd6; cursor: pointer; }
+  .nav:hover { background: #1d2129; }
+  .nav.on { background: #262b35; color: #fff; }
+  .nav .ico { width: 18px; text-align: center; opacity: .8; }
+  .nav .badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 7px; }
+  .side .who { margin-top: auto; border-top: 1px solid #262b35; padding: 14px 10px 0; display: grid; gap: 8px; }
+  .role-seg { display: flex; background: #1d2129; border-radius: 7px; padding: 3px; }
+  .role-seg button { flex: 1; border: 0; background: transparent; color: #9aa1ae; padding: 5px; border-radius: 5px; font-size: 12px; }
+  .role-seg button.on { background: #3a414e; color: #fff; }
+
+  .content { padding: 22px 28px 60px; overflow: auto; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .kpi { padding: 16px; display: grid; gap: 4px; }
+  .kpi .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .kpi .d { font-size: 12px; }
+  .up { color: var(--ok); }
+  .down { color: var(--bad); }
+  .two { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-3); padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover { background: #f8f9fb; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+
+  .bars { display: grid; gap: 12px; padding: 16px; }
+  .bar-row { display: grid; grid-template-columns: 110px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; }
+  .bar { height: 8px; background: #eef0f4; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+
+  .saga { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; padding: 20px 16px 10px; }
+  .saga .s { display: grid; justify-items: center; gap: 8px; text-align: center; position: relative; font-size: 12px; }
+  .saga .s::after { content: ""; position: absolute; top: 13px; left: calc(50% + 16px); right: calc(-50% + 16px); height: 2px; background: var(--line); }
+  .saga .s:last-child::after { display: none; }
+  .saga .s.done::after { background: var(--accent); }
+  .saga .c { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--line); background: #fff; font-size: 13px; font-weight: 700; }
+  .saga .s.done .c { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .saga .s.fail .c { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .saga .s.wait .c { border-color: var(--warn); color: var(--warn); }
+
+  .events td { font-size: 13px; }
+  .alert { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; background: var(--warn-soft); color: #6b4a12; margin-bottom: 16px; }
+  .alert.bad { background: var(--bad-soft); color: #7a1a12; }
+
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .pick { padding: 16px; display: grid; gap: 12px; }
+  .pick .items { display: grid; gap: 8px; }
+  .pick .it { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; background: var(--bg); padding: 8px 10px; border-radius: 8px; }
+  .bin { font-family: ui-monospace, Consolas, monospace; font-weight: 700; background: #13161c; color: #fff; border-radius: 6px; padding: 4px 6px; text-align: center; font-size: 12px; }
+  .hidden-for-warehouse { }
+  body.role-warehouse .hidden-for-warehouse { display: none !important; }
+
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #13161c; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none; z-index: 100; }
+  .toast.on { opacity: 1; transform: none; }
+
+  .note { font-size: 12px; color: var(--ink-3); border-left: 3px solid var(--line); padding-left: 10px; margin-top: 14px; }
+
+  @media (max-width: 860px) {
+    .pdp, .checkout, .two { grid-template-columns: 1fr; }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .admin { grid-template-columns: 1fr; }
+    .side { flex-direction: row; flex-wrap: wrap; }
+    .side .who, .nav-label { display: none; }
+    .search { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Mockup switcher (not part of the product) -->
+<div class="switcher">
+  <strong>MVP mockup</strong>
+  <div class="seg" id="appSeg">
+    <button data-app="store" class="on">Storefront (Nuxt)</button>
+    <button data-app="admin">Admin app (Vue)</button>
+  </div>
+  <span class="spacer"></span>
+  <span>Static mockup · fake data · no backend</span>
+</div>
+
+<!-- ======================= STOREFRONT ======================= -->
+<div id="app-store" class="view on">
+  <header class="sf-header">
+    <div class="inner">
+      <a class="logo" data-go="catalog">nord<span>vara</span></a>
+      <div class="search">⌕ <span>Search products</span></div>
+      <div class="sf-actions">
+        <div class="user-chip"><div class="avatar">AL</div><span>Anna L.</span></div>
+        <button class="btn cart-btn" data-go="cart">Cart <span class="cart-count" id="cartCount">0</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="sf-main">
+
+    <!-- Catalog -->
+    <section class="view on" id="s-catalog">
+      <div class="hero">
+        <div>
+          <h1>Home and kitchen</h1>
+          <p class="muted" style="margin:6px 0 0">Ships with PostNord in 1–3 working days.</p>
+        </div>
+        <span class="faint">6 products · from catalog-service (GraphQL)</span>
+      </div>
+      <div class="chips">
+        <button class="chip on">All</button>
+        <button class="chip">Kitchen</button>
+        <button class="chip">Lighting</button>
+        <button class="chip">Textiles</button>
+      </div>
+      <div class="grid" id="productGrid"></div>
+    </section>
+
+    <!-- Product detail -->
+    <section class="view" id="s-product">
+      <div class="crumbs"><a data-go="catalog">Home and kitchen</a> / <span id="pdpCrumb"></span></div>
+      <div class="pdp">
+        <div class="thumb card" id="pdpThumb"></div>
+        <div class="pdp-info">
+          <div>
+            <h1 id="pdpName"></h1>
+            <p class="muted" id="pdpDesc" style="margin:8px 0 0"></p>
+          </div>
+          <div class="price" style="font-size:24px" id="pdpPrice"></div>
+          <div id="pdpStock"></div>
+          <div style="display:flex; gap:12px; align-items:center">
+            <div class="qty"><button id="qtyMinus">−</button><span id="qtyVal">1</span><button id="qtyPlus">+</button></div>
+            <button class="btn primary" id="addToCart" style="flex:1; padding:10px">Add to cart</button>
+          </div>
+          <dl class="spec card pad">
+            <dt>Delivery</dt><dd>PostNord, 1–3 working days</dd>
+            <dt>Returns</dt><dd>30 days, free</dd>
+            <dt>Article no.</dt><dd class="mono" id="pdpSku"></dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cart + checkout -->
+    <section class="view" id="s-cart">
+      <h1 style="margin-bottom:16px">Checkout</h1>
+      <div class="checkout">
+        <div class="card pad">
+          <h2>Your cart</h2>
+          <div id="cartLines"></div>
+          <div id="cartEmpty" class="muted" style="padding:24px 0; display:none">Your cart is empty. <a data-go="catalog">Browse products</a></div>
+
+          <div class="section-label">Delivery</div>
+          <div class="option on"><div class="radio"></div><div><strong>PostNord – service point</strong><div class="faint">1–3 working days · 49 kr</div></div></div>
+          <div class="option"><div class="radio"></div><div><strong>PostNord – home delivery</strong><div class="faint">Coming in P2</div></div></div>
+
+          <div class="section-label">Payment</div>
+          <div class="pay-box">
+            <div class="row"><span class="pay-badge">Klarna.</span><span class="test-tag">TEST MODE</span></div>
+            <div class="muted">Pay now, pay later or by bank. Bank payments are confirmed with BankID.</div>
+            <div class="faint">Placeholder for the provider's hosted payment widget. Card and bank data never reach our services.</div>
+          </div>
+        </div>
+
+        <div class="card pad totals">
+          <h2>Summary</h2>
+          <div class="row"><span class="muted">Subtotal</span><span id="tSub">0 kr</span></div>
+          <div class="row"><span class="muted">Delivery</span><span>49 kr</span></div>
+          <div class="row"><span class="muted">Incl. VAT (25%)</span><span id="tVat">0 kr</span></div>
+          <div class="row total"><span>Total</span><span id="tTotal">0 kr</span></div>
+          <button class="btn primary block" id="placeOrder" style="margin-top:8px">Place order</button>
+          <div class="faint">Signed in as anna.l@example.com (Keycloak locally, Entra External ID in Azure)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Order status -->
+    <section class="view" id="s-status">
+      <div class="status-wrap">
+        <div class="card pad">
+          <div class="row">
+            <div>
+              <div class="faint">Order</div>
+              <h1 id="stOrderId">#10482</h1>
+            </div>
+            <span id="stPill" class="pill info">Processing</span>
+          </div>
+          <p class="muted" style="margin:10px 0 0">Thanks, Anna. Updates appear here live and by email. No page refresh needed.</p>
+        </div>
+
+        <div class="card pad">
+          <h2 style="margin-bottom:16px">Order progress</h2>
+          <div class="steps" id="stSteps"></div>
+        </div>
+
+        <div class="card pad" id="stTracking" style="display:none">
+          <h2 style="margin-bottom:12px">Shipment</h2>
+          <div class="tracking">
+            <div><div class="faint">Carrier</div><strong>PostNord</strong></div>
+            <div><div class="faint">Tracking number</div><strong class="mono">00370712345678901</strong></div>
+            <div><div class="faint">Estimated delivery</div><strong>Mon 14 Dec</strong></div>
+          </div>
+        </div>
+        <div class="row"><a data-go="catalog">← Continue shopping</a><button class="btn sm" id="replay">Replay order flow</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ======================= ADMIN ======================= -->
+<div id="app-admin" class="view">
+  <div class="admin">
+    <aside class="side">
+      <div class="logo">nord<span>vara</span> <span style="color:#6d7482;font-weight:500;font-size:12px">admin</span></div>
+      <div class="nav-label hidden-for-warehouse">Operations</div>
+      <a class="nav on hidden-for-warehouse" data-a="dash"><span class="ico">▦</span>Dashboard</a>
+      <a class="nav hidden-for-warehouse" data-a="orders"><span class="ico">≡</span>Orders <span class="badge">2</span></a>
+      <a class="nav hidden-for-warehouse" data-a="products"><span class="ico">◫</span>Products &amp; stock</a>
+      <div class="nav-label">Warehouse</div>
+      <a class="nav" data-a="picks"><span class="ico">⬚</span>Pick list <span class="badge" style="background:#3a414e">4</span></a>
+      <div class="who">
+        <div class="faint" style="color:#6d7482">Signed in as role (mockup toggle)</div>
+        <div class="role-seg" id="roleSeg">
+          <button data-role="admin" class="on">Admin</button>
+          <button data-role="warehouse">Warehouse</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center"><div class="avatar" style="background:#262b35;color:#6fd0b5" id="whoAv">MA</div><span id="whoName">Mikael · admin</span></div>
+      </div>
+    </aside>
+
+    <section class="content">
+
+      <!-- Dashboard -->
+      <div class="view on" id="a-dash">
+        <div class="topbar">
+          <div><h1>Dashboard</h1><div class="faint">Today, 11 Dec 2026 · live from order events</div></div>
+          <button class="btn sm">Last 24 h ▾</button>
+        </div>
+        <div class="kpis">
+          <div class="card kpi"><span class="faint">Orders today</span><span class="v">38</span><span class="d up">▲ 12% vs yesterday</span></div>
+          <div class="card kpi"><span class="faint">No manual step (target 95%)</span><span class="v">96.4%</span><span class="d up">On target</span></div>
+          <div class="card kpi"><span class="faint">Paid → label created (target &lt; 10 min)</span><span class="v">6 m 12 s</span><span class="d up">▼ 48 s</span></div>
+          <div class="card kpi"><span class="faint">Stuck &gt; 15 min (target &lt; 1%)</span><span class="v" style="color:var(--bad)">2</span><span class="d down">5.3% of today</span></div>
+        </div>
+        <div class="two">
+          <div class="card">
+            <div class="card-head"><h3>Recent orders</h3><a data-a="orders">View all</a></div>
+            <table>
+              <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th class="num">Total</th><th>Updated</th></tr></thead>
+              <tbody id="recentOrders"></tbody>
+            </table>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Orders by saga step</h3><span class="faint">now</span></div>
+            <div class="bars" id="sagaBars"></div>
+            <div class="card-head" style="border-top:1px solid var(--line)"><h3>Platform</h3></div>
+            <div class="bars" style="gap:10px">
+              <div class="row"><span>Kafka consumer lag</span><span class="pill ok">12 msgs</span></div>
+              <div class="row"><span>RabbitMQ <span class="mono">fulfillment.pick</span></span><span class="pill ok">4 queued</span></div>
+              <div class="row"><span>Logic App (PostNord)</span><span class="pill warn">1 failed run</span></div>
+              <div class="row"><span>Klarna webhooks</span><span class="pill ok">Healthy</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Orders list -->
+      <div class="view" id="a-orders">
+        <div class="topbar">
+          <div><h1>Orders</h1><div class="faint">Read model from order-service</div></div>
+          <div style="display:flex;gap:8px"><button class="btn sm">Status: All ▾</button><button class="btn sm">Search order no.</button></div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Saga step</th><th>Status</th><th class="num">Total</th><th>Placed</th></tr></thead>
+            <tbody id="allOrders"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Order detail -->
+      <div class="view" id="a-order">
+        <div class="crumbs"><a data-a="orders">Orders</a> / <span id="odCrumb"></span></div>
+        <div class="topbar">
+          <div><h1 id="odTitle"></h1><div class="faint" id="odSub"></div></div>
+          <div style="display:flex;gap:8px"><button class="btn sm" id="odRetry">Retry failed step</button><button class="btn sm">Cancel order</button></div>
+        </div>
+        <div id="odAlert"></div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-head"><h3>Saga</h3><span class="faint">choreographed via Kafka</span></div>
+          <div class="saga" id="odSaga"></div>
+        </div>
+        <div class="two">
+          <div class="card">
+            <div class="card-head"><h3>Event log</h3><span class="faint">trace id <span class="mono">4bf92f35…</span></span></div>
+            <table class="events">
+              <thead><tr><th>Time</th><th>Topic / queue</th><th>Service</th></tr></thead>
+              <tbody id="odEvents"></tbody>
+            </table>
+          </div>
+          <div class="card pad" style="display:grid;gap:12px;align-content:start">
+            <h3>Customer</h3>
+            <div><strong id="odCust"></strong><div class="faint" id="odEmail"></div></div>
+            <h3>Items</h3>
+            <div id="odItems" class="muted"></div>
+            <h3>Payment</h3>
+            <div class="muted">Klarna · test mode</div>
+            <h3>Shipping</h3>
+            <div class="muted">PostNord service point</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Products -->
+      <div class="view" id="a-products">
+        <div class="topbar">
+          <div><h1>Products &amp; stock</h1><div class="faint">catalog-service + inventory-service</div></div>
+          <button class="btn sm primary">+ New product</button>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Product</th><th>Article no.</th><th class="num">Price</th><th class="num">On hand</th><th class="num">Reserved</th><th class="num">Available</th><th>Status</th></tr></thead>
+            <tbody id="productRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pick list -->
+      <div class="view" id="a-picks">
+        <div class="topbar">
+          <div><h1>Pick list</h1><div class="faint">Jobs from RabbitMQ <span class="mono">fulfillment.pick</span> · warehouse Stockholm</div></div>
+          <span class="pill info" id="pickCountPill">4 open</span>
+        </div>
+        <div class="picks" id="pickCards"></div>
+      </div>
+
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const products = [
+    { id: 1, name: "Stoneware mug, set of 4", price: 349, emoji: "☕", bg: "#efe7dc", sku: "KIT-MUG-004", stock: 24, reserved: 3, bin: "A-03-2", desc: "Hand-glazed stoneware. Dishwasher safe, 350 ml each." },
+    { id: 2, name: "Linen table runner", price: 299, emoji: "🧵", bg: "#e5ebe4", sku: "TEX-RUN-140", stock: 9, reserved: 1, bin: "C-11-1", desc: "Washed linen, 40 × 140 cm, natural." },
+    { id: 3, name: "Oak cutting board", price: 549, emoji: "🪵", bg: "#eee2d2", sku: "KIT-BRD-OAK", stock: 3, reserved: 2, bin: "A-07-4", desc: "Solid Swedish oak, 45 × 28 cm, oiled finish." },
+    { id: 4, name: "Brass table lamp", price: 1290, emoji: "💡", bg: "#f1ead2", sku: "LGT-LMP-BRS", stock: 12, reserved: 0, bin: "B-02-1", desc: "Brushed brass with a linen shade, E27 bulb." },
+    { id: 5, name: "Wool throw blanket", price: 899, emoji: "🧶", bg: "#e6e4ee", sku: "TEX-THR-WOL", stock: 0, reserved: 0, bin: "C-04-3", desc: "Merino wool, 130 × 170 cm, charcoal." },
+    { id: 6, name: "Glass carafe", price: 249, emoji: "🫙", bg: "#e2eef0", sku: "KIT-CRF-1L", stock: 31, reserved: 4, bin: "A-01-1", desc: "Mouth-blown glass, 1 litre, with cork stopper." },
+  ];
+  const kr = n => n.toLocaleString("sv-SE") + " kr";
+  const $ = id => document.getElementById(id);
+  let cart = [];
+  let current = products[0];
+  let qty = 1;
+
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("on");
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1800);
+  }
+
+  function stockPill(p) {
+    const avail = p.stock - p.reserved;
+    if (avail <= 0) return '<span class="pill bad">Out of stock</span>';
+    if (avail <= 3) return `<span class="pill warn">Only ${avail} left</span>`;
+    return `<span class="pill ok">In stock</span>`;
+  }
+
+  /* ---------- App switch ---------- */
+  document.querySelectorAll("#appSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#appSeg button").forEach(x => x.classList.toggle("on", x === b));
+    $("app-store").classList.toggle("on", b.dataset.app === "store");
+    $("app-admin").classList.toggle("on", b.dataset.app === "admin");
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------- Storefront routing ---------- */
+  function go(screen) {
+    ["catalog", "product", "cart", "status"].forEach(s => $("s-" + s).classList.toggle("on", s === screen));
+    if (screen === "cart") renderCart();
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener("click", e => {
+    const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); go(g.dataset.go); }
+    const a = e.target.closest("[data-a]"); if (a) { e.preventDefault(); adminGo(a.dataset.a); }
+  });
+
+  $("productGrid").innerHTML = products.map(p => `
+    <div class="card product" data-pid="${p.id}">
+      <div class="thumb" style="background:${p.bg}">${p.emoji}</div>
+      <div class="body">
+        <strong>${p.name}</strong>
+        <div class="row"><span class="price">${kr(p.price)}</span>${stockPill(p)}</div>
+      </div>
+    </div>`).join("");
+  $("productGrid").addEventListener("click", e => {
+    const c = e.target.closest("[data-pid]"); if (!c) return;
+    openProduct(products.find(p => p.id == c.dataset.pid));
+  });
+
+  function openProduct(p) {
+    current = p; qty = 1;
+    $("pdpCrumb").textContent = p.name;
+    $("pdpThumb").textContent = p.emoji; $("pdpThumb").style.background = p.bg;
+    $("pdpName").textContent = p.name;
+    $("pdpDesc").textContent = p.desc;
+    $("pdpPrice").textContent = kr(p.price);
+    const avail = p.stock - p.reserved;
+    $("pdpStock").innerHTML = stockPill(p) + (avail > 0 ? ` <span class="faint">${avail} available · reserved for 15 min at checkout</span>` : "");
+    $("pdpSku").textContent = p.sku;
+    $("qtyVal").textContent = qty;
+    $("addToCart").disabled = avail <= 0;
+    $("addToCart").textContent = avail <= 0 ? "Out of stock" : "Add to cart";
+    go("product");
+  }
+  $("qtyMinus").onclick = () => { qty = Math.max(1, qty - 1); $("qtyVal").textContent = qty; };
+  $("qtyPlus").onclick = () => { qty = Math.min(current.stock - current.reserved, qty + 1); $("qtyVal").textContent = qty; };
+  $("addToCart").onclick = () => {
+    const line = cart.find(l => l.p.id === current.id);
+    if (line) line.q += qty; else cart.push({ p: current, q: qty });
+    updateCount(); toast(`Added ${qty} × ${current.name}`);
+  };
+  function updateCount() { $("cartCount").textContent = cart.reduce((s, l) => s + l.q, 0); }
+
+  function renderCart() {
+    $("cartEmpty").style.display = cart.length ? "none" : "block";
+    $("cartLines").innerHTML = cart.map((l, i) => `
+      <div class="line">
+        <div class="thumb" style="background:${l.p.bg}">${l.p.emoji}</div>
+        <div><strong>${l.p.name}</strong><div class="faint">${l.q} × ${kr(l.p.price)} · <a data-rm="${i}">Remove</a></div></div>
+        <strong>${kr(l.p.price * l.q)}</strong>
+      </div>`).join("");
+    const sub = cart.reduce((s, l) => s + l.p.price * l.q, 0);
+    const total = sub + (cart.length ? 49 : 0);
+    $("tSub").textContent = kr(sub);
+    $("tVat").textContent = kr(Math.round(total * 0.2));
+    $("tTotal").textContent = kr(total);
+    $("placeOrder").disabled = !cart.length;
+  }
+  $("cartLines").addEventListener("click", e => {
+    const r = e.target.closest("[data-rm]"); if (!r) return;
+    cart.splice(+r.dataset.rm, 1); updateCount(); renderCart();
+  });
+
+  /* ---------- Order status (simulated saga) ---------- */
+  const flow = [
+    { t: "Order placed", d: "order-service · order.created" },
+    { t: "Stock reserved", d: "inventory-service · inventory.stock-reserved" },
+    { t: "Payment captured", d: "payment-service · payment.captured (Klarna test)" },
+    { t: "Picking in warehouse", d: "fulfillment-service · fulfillment.pick (RabbitMQ)" },
+    { t: "Label created", d: "Logic App → PostNord sandbox" },
+    { t: "Shipped", d: "fulfillment.shipped · email sent" },
+  ];
+  let timer;
+  function runFlow() {
+    clearInterval(timer);
+    let i = 0;
+    const draw = () => {
+      const now = new Date();
+      $("stSteps").innerHTML = flow.map((f, k) => {
+        const cls = k < i ? "done" : k === i ? "active" : "pending";
+        const time = k <= i ? now.toTimeString().slice(0, 5) : "";
+        return `<div class="step ${cls}"><div class="dot">${k < i ? "✓" : ""}</div>
+          <div><div class="t">${f.t}</div><div class="faint">${f.d}</div></div><div class="faint">${time}</div></div>`;
+      }).join("");
+      const shipped = i >= flow.length - 1;
+      $("stPill").className = "pill " + (shipped ? "ok" : "info");
+      $("stPill").textContent = shipped ? "Shipped" : flow[i].t;
+      $("stTracking").style.display = i >= 4 ? "block" : "none";
+      if (shipped) { $("stSteps").lastElementChild.className = "step done"; $("stSteps").lastElementChild.querySelector(".dot").textContent = "✓"; clearInterval(timer); }
+    };
+    draw();
+    timer = setInterval(() => { i++; draw(); }, 1400);
+  }
+  $("placeOrder").onclick = () => { cart = []; updateCount(); go("status"); runFlow(); };
+  $("replay").onclick = runFlow;
+
+  /* ---------- Admin data ---------- */
+  const orders = [
+    { id: "10482", cust: "Anna Lindqvist", email: "anna.l@example.com", items: "Stoneware mug, set of 4 ×1", total: 398, step: 6, status: "Shipped", tone: "ok", when: "2 min ago", placed: "10:42" },
+    { id: "10481", cust: "Johan Berg", email: "johan.b@example.com", items: "Brass table lamp ×1", total: 1339, step: 4, status: "Label failed", tone: "bad", when: "18 min ago", placed: "10:21", fail: 4 },
+    { id: "10480", cust: "Sara Ek", email: "sara.ek@example.com", items: "Glass carafe ×2", total: 547, step: 3, status: "Picking", tone: "info", when: "21 min ago", placed: "10:19" },
+    { id: "10479", cust: "Omar Haddad", email: "omar.h@example.com", items: "Oak cutting board ×1", total: 598, step: 2, status: "Awaiting payment", tone: "warn", when: "27 min ago", placed: "10:12", stuck: true },
+    { id: "10478", cust: "Lisa Nyström", email: "lisa.n@example.com", items: "Linen table runner ×1, Glass carafe ×1", total: 597, step: 3, status: "Picking", tone: "info", when: "33 min ago", placed: "10:07" },
+    { id: "10477", cust: "Erik Svensson", email: "erik.s@example.com", items: "Stoneware mug, set of 4 ×2", total: 747, step: 6, status: "Shipped", tone: "ok", when: "48 min ago", placed: "09:51" },
+    { id: "10476", cust: "Maja Holm", email: "maja.h@example.com", items: "Glass carafe ×1", total: 298, step: 6, status: "Shipped", tone: "ok", when: "1 h ago", placed: "09:30" },
+  ];
+  const sagaNames = ["Placed", "Reserved", "Paid", "Picking", "Label", "Shipped"];
+
+  $("recentOrders").innerHTML = orders.slice(0, 5).map(o => `
+    <tr class="click" data-oid="${o.id}"><td><strong>#${o.id}</strong></td><td>${o.cust}</td>
+    <td><span class="pill ${o.tone}">${o.status}</span></td><td class="num">${kr(o.total)}</td><td class="faint">${o.when}</td></tr>`).join("");
+  $("allOrders").innerHTML = orders.map(o => `
+    <tr class="click" data-oid="${o.id}"><td><strong>#${o.id}</strong></td><td>${o.cust}</td><td class="muted">${o.items}</td>
+    <td>${Math.min(o.step + 1, 6)}/6 · ${sagaNames[Math.min(o.step, 5)]}</td><td><span class="pill ${o.tone}">${o.status}</span></td>
+    <td class="num">${kr(o.total)}</td><td class="faint">${o.placed}</td></tr>`).join("");
+  document.querySelectorAll("tr[data-oid]").forEach(r => r.onclick = () => openOrder(r.dataset.oid));
+
+  const bars = [["Placed", 2], ["Reserved", 1], ["Paid", 3], ["Picking", 4], ["Label", 1], ["Shipped", 27]];
+  $("sagaBars").innerHTML = bars.map(([n, v]) => `
+    <div class="bar-row"><span>${n}</span><div class="bar"><i style="width:${v / 27 * 100}%"></i></div><span class="num">${v}</span></div>`).join("");
+
+  $("productRows").innerHTML = products.map(p => {
+    const avail = p.stock - p.reserved;
+    return `<tr><td><span style="margin-right:8px">${p.emoji}</span>${p.name}</td><td class="mono">${p.sku}</td>
+      <td class="num">${kr(p.price)}</td><td class="num">${p.stock}</td><td class="num">${p.reserved}</td>
+      <td class="num"><strong>${avail}</strong></td><td>${stockPill(p)}</td></tr>`;
+  }).join("");
+
+  function openOrder(id) {
+    const o = orders.find(x => x.id === id);
+    $("odCrumb").textContent = "#" + o.id;
+    $("odTitle").innerHTML = `Order #${o.id} <span class="pill ${o.tone}" style="vertical-align:middle">${o.status}</span>`;
+    $("odSub").textContent = `Placed today ${o.placed} · ${kr(o.total)}`;
+    $("odCust").textContent = o.cust; $("odEmail").textContent = o.email; $("odItems").textContent = o.items;
+    $("odRetry").style.display = o.fail ? "" : "none";
+    $("odAlert").innerHTML = o.fail
+      ? `<div class="alert bad"><strong>Label creation failed.</strong><span>PostNord sandbox returned 503 after 3 retries. The message is in <span class="mono">label.request.dlq</span>. Retry sends it again.</span></div>`
+      : o.stuck ? `<div class="alert"><strong>Stuck for 27 min.</strong><span>No <span class="mono">payment.captured</span> event yet. The Klarna session may have expired.</span></div>` : "";
+    $("odSaga").innerHTML = sagaNames.map((n, k) => {
+      let cls = "", mark = k + 1;
+      const activeIdx = o.fail || o.step;
+      if (o.step === 6 || k < activeIdx) { cls = "done"; mark = "✓"; }
+      else if (k === activeIdx) { cls = o.fail ? "fail" : "wait"; mark = o.fail ? "!" : "…"; }
+      return `<div class="s ${cls}"><div class="c">${mark}</div><div>${n}</div></div>`;
+    }).join("");
+    const ev = [
+      ["10:42:01", "order.created", "order-service"],
+      ["10:42:01", "inventory.stock-reserved", "inventory-service"],
+      ["10:42:19", "payment.captured", "payment-service"],
+      ["10:42:20", "fulfillment.pick", "fulfillment-service"],
+      ["10:48:33", "label.request", "integration-service"],
+      ["10:48:41", "fulfillment.shipped", "fulfillment-service"],
+    ].slice(0, o.fail ? 5 : o.stuck ? 2 : o.step === 6 ? 6 : o.step + 1);
+    $("odEvents").innerHTML = ev.map(([t, topic, svc], k) =>
+      `<tr><td class="mono">${t}</td><td class="mono">${topic}${o.fail && k === 4 ? ' <span class="pill bad">failed</span>' : ""}</td><td class="muted">${svc}</td></tr>`).join("");
+    adminGo("order");
+  }
+  $("odRetry").onclick = () => toast("Retry queued: label.request re-sent from DLQ");
+
+  /* ---------- Pick list ---------- */
+  const picks = [
+    { order: "10480", age: "21 min", lines: [[products[5], 2]] },
+    { order: "10478", age: "33 min", lines: [[products[1], 1], [products[5], 1]] },
+    { order: "10475", age: "41 min", lines: [[products[0], 1]] },
+    { order: "10474", age: "52 min", lines: [[products[3], 1], [products[2], 1]] },
+  ];
+  function renderPicks() {
+    $("pickCards").innerHTML = picks.map((pk, i) => `
+      <div class="card pick">
+        <div class="row"><strong>Order #${pk.order}</strong><span class="faint">waiting ${pk.age}</span></div>
+        <div class="items">${pk.lines.map(([p, q]) => `
+          <div class="it"><div class="bin">${p.bin}</div><div>${p.name}<div class="faint mono">${p.sku}</div></div><strong>×${q}</strong></div>`).join("")}</div>
+        <div class="row">
+          ${pk.done ? '<span class="pill ok">Picked · label requested</span>' : '<span class="pill neutral">To pick</span>'}
+          <button class="btn sm ${pk.done ? "" : "primary"}" data-pick="${i}" ${pk.done ? "disabled" : ""}>${pk.done ? "Done" : "Mark picked"}</button>
+        </div>
+      </div>`).join("");
+    const open = picks.filter(p => !p.done).length;
+    $("pickCountPill").textContent = open + " open";
+  }
+  $("pickCards").addEventListener("click", e => {
+    const b = e.target.closest("[data-pick]"); if (!b) return;
+    picks[+b.dataset.pick].done = true; renderPicks();
+    toast("Picked · label.request sent to PostNord");
+  });
+  renderPicks();
+
+  /* ---------- Admin routing + roles ---------- */
+  function adminGo(v) {
+    if (document.body.classList.contains("role-warehouse") && v !== "picks") v = "picks";
+    ["dash", "orders", "order", "products", "picks"].forEach(s => $("a-" + s).classList.toggle("on", s === v));
+    const navKey = v === "order" ? "orders" : v;
+    document.querySelectorAll(".nav").forEach(n => n.classList.toggle("on", n.dataset.a === navKey));
+  }
+  document.querySelectorAll("#roleSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#roleSeg button").forEach(x => x.classList.toggle("on", x === b));
+    const wh = b.dataset.role === "warehouse";
+    document.body.classList.toggle("role-warehouse", wh);
+    $("whoAv").textContent = wh ? "LK" : "MA";
+    $("whoName").textContent = wh ? "Leo K. · warehouse" : "Mikael · admin";
+    adminGo(wh ? "picks" : "dash");
+  });
+</script>
+</body>
+</html>

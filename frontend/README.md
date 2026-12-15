@@ -42,6 +42,8 @@ The mock sign-in page keeps you signed in (like a real identity provider session
 
 Choose **Decline** instead to see "Payment failed" and the stock released. The *Enamel camp mug* has one unit, for trying the last-unit race with Anna and Bertil.
 
+The catalog has 130 products with real photos (see [mock-api](mock-api/README.md#catalog-and-photos)). The mock downloads each photo the first time it is shown, so the first page load needs internet and takes a few seconds.
+
 ## Scripts (from the repo root)
 
 | Command | What it does |

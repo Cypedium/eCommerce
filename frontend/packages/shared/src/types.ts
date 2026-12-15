@@ -15,9 +15,19 @@ export interface Category {
   name: string;
 }
 
+/** Credit for an openly licensed photo (shown next to it, as CC BY requires). */
+export interface ImageCredit {
+  creator: string;
+  /** e.g. "CC BY 2.0", "CC0 1.0", "Public domain" */
+  license: string;
+  licenseUrl: string;
+  sourceUrl: string;
+}
+
 export interface ProductImage {
   url: string;
   alt: string;
+  credit?: ImageCredit | null;
 }
 
 export interface ProductAttribute {

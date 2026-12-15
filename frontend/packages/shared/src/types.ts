@@ -1,0 +1,146 @@
+/**
+ * Domain types shared by storefront-web, admin-web and the local mock API.
+ * They mirror the contracts in libs/contracts (OpenAPI + GraphQL); change the contract first.
+ */
+
+/** Money in minor units (öre for SEK) to avoid floating-point rounding. */
+export interface Money {
+  amount: number;
+  currency: string;
+}
+
+export interface Category {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export interface ProductImage {
+  url: string;
+  alt: string;
+}
+
+export interface ProductAttribute {
+  name: string;
+  value: string;
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  sku: string;
+  name: string;
+  description: string;
+  images: ProductImage[];
+  price: Money;
+  attributes: ProductAttribute[];
+  categories: Category[];
+  /** Units available to sell (on hand minus reserved), from inventory via catalog-service. */
+  stockAvailable: number;
+}
+
+export interface CartLine {
+  productId: string;
+  slug: string;
+  name: string;
+  quantity: number;
+  unitPrice: Money;
+  lineTotal: Money;
+  stockAvailable: number;
+}
+
+export interface Cart {
+  lines: CartLine[];
+  total: Money;
+  itemCount: number;
+}
+
+export interface ShippingAddress {
+  fullName: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  country: string;
+  email: string;
+  phone?: string;
+}
+
+export const ORDER_STATUSES = [
+  "PLACED",
+  "STOCK_RESERVED",
+  "PAYMENT_CAPTURED",
+  "PACKED",
+  "SHIPPED",
+  "PAYMENT_FAILED",
+  "CANCELLED",
+] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export interface OrderLine {
+  productId: string;
+  name: string;
+  quantity: number;
+  unitPrice: Money;
+}
+
+export interface OrderStatusChange {
+  status: OrderStatus;
+  at: string;
+  /** Free-text detail, e.g. the reason a saga step failed. */
+  detail?: string;
+}
+
+export interface Order {
+  id: string;
+  number: string;
+  customerId: string;
+  customerEmail: string;
+  status: OrderStatus;
+  createdAt: string;
+  updatedAt: string;
+  lines: OrderLine[];
+  total: Money;
+  shippingAddress: ShippingAddress;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  history: OrderStatusChange[];
+}
+
+export interface CheckoutResult {
+  order: Order;
+  /** Where to send the shopper to approve the payment (provider-hosted page), if anything. */
+  nextAction?: { type: "redirect"; url: string };
+}
+
+export const PICK_JOB_STATUSES = ["OPEN", "CLAIMED", "PACKED"] as const;
+export type PickJobStatus = (typeof PICK_JOB_STATUSES)[number];
+
+export interface PickJob {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  status: PickJobStatus;
+  createdAt: string;
+  claimedBy?: string;
+  lines: { productId: string; sku: string; name: string; quantity: number }[];
+  shippingAddress: ShippingAddress;
+}
+
+export type Role = "customer" | "admin" | "warehouse";
+
+export interface SessionUser {
+  sub: string;
+  email: string;
+  name: string;
+  roles: Role[];
+}
+
+/** RFC 7807 problem details, as returned by every service. */
+export interface Problem {
+  type?: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+}

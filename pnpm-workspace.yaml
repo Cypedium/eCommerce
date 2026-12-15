@@ -1,0 +1,5 @@
+packages:
+  - frontend/storefront-web
+  - frontend/admin-web
+  - frontend/mock-api
+  - frontend/packages/*

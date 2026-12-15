@@ -1,0 +1,52 @@
+# admin-web
+
+One Vue 3 SPA for store admins and warehouse staff, with role-based routes (Vite, Pinia, Vue Router).
+
+## Routes
+
+| Route | Role | What it does |
+| --- | --- | --- |
+| `/orders` | `admin` | Order dashboard: counts by status, filter by status and date (ADM-1). Refreshes every 10 s |
+| `/orders/:id` | `admin` | Status history of every saga step and the failed step, if any |
+| `/products`, `/products/new`, `/products/:id` | `admin` | Create and edit products (catalog GraphQL mutations), set stock on hand |
+| `/warehouse` | `warehouse` | Pick queue: claim the oldest job, tick off items, mark packed. Large touch targets for tablets |
+| `/` | any staff | Sends admins to `/orders`, warehouse staff to `/warehouse` |
+
+The router hides pages a role cannot use. The services still check every role on every call (401/403); the UI is not the security boundary.
+
+## Sign-in
+
+Authorization Code + PKCE with `oidc-client-ts`. Tokens are kept **in memory only** (`InMemoryWebStorage`), never in localStorage or sessionStorage. Reloading the page signs in again, which is instant while the identity provider session is alive. Roles come from the `roles` claim (Entra) or `realm_access.roles` (Keycloak).
+
+## Runtime configuration
+
+The app reads `/config.json` at start-up, so one build runs in every environment:
+
+```json
+{
+  "apiBaseUrl": "https://<apim>",
+  "catalogGraphqlUrl": "https://<apim>/catalog/graphql",
+  "oidcAuthority": "https://<issuer>",
+  "oidcClientId": "admin-web"
+}
+```
+
+`public/config.json` points at the local mock-api. In the cluster, the NGINX container writes this file from environment variables when it starts. The deployment is not part of this change.
+
+## APIs used
+
+| Call | Contract |
+| --- | --- |
+| `GET /v1/admin/orders?status&from&to`, `GET /v1/admin/orders/{id}` | `order-service.v1.yaml` |
+| GraphQL `products`, `productsByIds`, `categories`, `createProduct`, `updateProduct` | `catalog.graphqls` |
+| `PUT /v1/admin/stock/{productId}` | `inventory-admin.v1.yaml` (**proposed**, needs approval) |
+| `GET /v1/pick-jobs`, `POST /v1/pick-jobs/{id}/claim`, `POST /v1/pick-jobs/{id}/packed` | `fulfillment-service.v1.yaml` |
+
+## Commands
+
+```bash
+pnpm --filter admin-web dev       # :5174
+pnpm --filter admin-web build     # static files in dist/
+pnpm --filter admin-web test      # Vitest + Vue Test Utils
+pnpm --filter admin-web lint      # TypeScript 7 check of .ts files
+```

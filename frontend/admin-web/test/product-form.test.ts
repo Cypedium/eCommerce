@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { emptyForm, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
+import { activeCredit, emptyForm, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
 
 const product: Product = {
   id: "p1",
@@ -46,6 +46,15 @@ describe("product form", () => {
       images: [{ url: "https://img.test/b.svg", alt: "Grey blanket" }],
       attributes: [{ name: "Size", value: "130 × 180 cm" }],
     });
+  });
+
+  it("keeps the photo credit while the image URL is unchanged", () => {
+    const credit = { creator: "Jane", license: "CC BY 2.0", licenseUrl: "https://l.test", sourceUrl: "https://s.test" };
+    const credited = { ...product, images: [{ url: "https://img.test/b.jpg", alt: "Blanket", credit }] };
+    const form = formFromProduct(credited);
+    expect(toProductInput(form).images[0]?.credit).toEqual(credit);
+    expect(activeCredit({ ...form, imageUrl: "https://img.test/other.jpg" })).toBeNull();
+    expect(toProductInput({ ...form, imageUrl: "https://img.test/other.jpg" }).images[0]).not.toHaveProperty("credit");
   });
 
   it("drops half-filled attributes and empty images", () => {

@@ -21,7 +21,7 @@ export interface StockLevel {
 const PRODUCT_FIELDS = `
   fragment ProductFields on Product {
     id slug sku name description stockAvailable
-    images { url alt }
+    images { url alt credit { creator license licenseUrl sourceUrl } }
     price { amount currency }
     attributes { name value }
     categories { id slug name }

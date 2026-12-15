@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useApi, type StockLevel } from "../services/api";
 import { errorMessage } from "../services/http";
 import {
+  activeCredit,
   emptyForm,
   formFromProduct,
   slugify,
@@ -150,6 +151,9 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
             <label for="imageUrl">Image URL (optional)</label>
             <input id="imageUrl" v-model="form.imageUrl" type="url" :aria-invalid="!!errors.imageUrl" :aria-describedby="describedBy('imageUrl')" />
             <p v-if="errors.imageUrl" id="imageUrl-error" class="field-error">{{ errors.imageUrl }}</p>
+            <p v-if="activeCredit(form)" class="hint">
+              Photo by {{ activeCredit(form)!.creator }}, {{ activeCredit(form)!.license }}. Changing the URL removes this credit.
+            </p>
           </div>
           <div class="field">
             <label for="imageAlt">Image description (alt text)</label>

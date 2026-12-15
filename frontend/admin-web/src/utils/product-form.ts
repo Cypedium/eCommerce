@@ -1,4 +1,4 @@
-import type { Product, ProductInput } from "@shop/shared";
+import type { ImageCredit, Product, ProductInput } from "@shop/shared";
 
 /** Editable form state for a product. Price is typed in kronor; the API takes öre. */
 export interface ProductForm {
@@ -10,10 +10,16 @@ export interface ProductForm {
   categorySlugs: string[];
   imageUrl: string;
   imageAlt: string;
+  /** Credit of the loaded photo, kept only while its URL is unchanged. */
+  imageCredit: { url: string; credit: ImageCredit } | null;
   attributes: { name: string; value: string }[];
 }
 
 export type FormErrors = Partial<Record<keyof ProductForm, string>>;
+
+/** The photo credit that still applies: a new image URL means a different photo and drops it. */
+export const activeCredit = (form: ProductForm): ImageCredit | null =>
+  form.imageCredit && form.imageCredit.url === form.imageUrl.trim() ? form.imageCredit.credit : null;
 
 const CURRENCY = "SEK";
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -28,6 +34,7 @@ export const emptyForm = (): ProductForm => ({
   categorySlugs: [],
   imageUrl: "",
   imageAlt: "",
+  imageCredit: null,
   attributes: [],
 });
 
@@ -40,6 +47,7 @@ export const formFromProduct = (product: Product): ProductForm => ({
   categorySlugs: product.categories.map((category) => category.slug),
   imageUrl: product.images[0]?.url ?? "",
   imageAlt: product.images[0]?.alt ?? "",
+  imageCredit: product.images[0]?.credit ? { url: product.images[0].url, credit: product.images[0].credit } : null,
   attributes: product.attributes.map((attribute) => ({ ...attribute })),
 });
 
@@ -80,7 +88,9 @@ export const toProductInput = (form: ProductForm): ProductInput => ({
   priceAmount: parsePrice(form.price) ?? 0,
   currency: CURRENCY,
   categorySlugs: form.categorySlugs,
-  images: form.imageUrl ? [{ url: form.imageUrl.trim(), alt: form.imageAlt.trim() }] : [],
+  images: form.imageUrl
+    ? [{ url: form.imageUrl.trim(), alt: form.imageAlt.trim(), ...(activeCredit(form) ? { credit: activeCredit(form) } : {}) }]
+    : [],
   attributes: form.attributes
     .map((attribute) => ({ name: attribute.name.trim(), value: attribute.value.trim() }))
     .filter((attribute) => attribute.name && attribute.value),

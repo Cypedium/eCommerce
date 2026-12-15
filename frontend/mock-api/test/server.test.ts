@@ -1,18 +1,39 @@
 import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMockApi } from "../src/server.ts";
 
+const JPEG_BYTES = Buffer.from("ffd8ffe000104a464946", "hex");
+
 let baseUrl = "";
 let api: ReturnType<typeof createMockApi>;
+let imageCacheDir = "";
+let photoDownloads = 0;
+let photosOnline = true;
 
 beforeAll(async () => {
-  api = createMockApi({ publicUrl: "http://localhost:0", allowedOrigins: [] });
+  imageCacheDir = mkdtempSync(join(tmpdir(), "mock-api-images-"));
+  api = createMockApi({
+    publicUrl: "http://localhost:0",
+    allowedOrigins: [],
+    imageCacheDir,
+    fetchImage: async () => {
+      photoDownloads += 1;
+      if (!photosOnline) throw new Error("offline");
+      return JPEG_BYTES;
+    },
+  });
   await new Promise<void>((resolve) => api.server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${(api.server.address() as AddressInfo).port}`;
 });
 
-afterAll(() => new Promise<void>((resolve) => api.server.close(() => resolve())));
+afterAll(async () => {
+  await new Promise<void>((resolve) => api.server.close(() => resolve()));
+  rmSync(imageCacheDir, { recursive: true, force: true });
+});
 
 /** Runs the authorization code + PKCE flow against the mock IdP and returns an access token. */
 const signIn = async (sub: string): Promise<string> => {
@@ -98,5 +119,30 @@ describe("mock api auth", () => {
     });
     const body = (await response.json()) as { data: { products: unknown[] } };
     expect(body.data.products.length).toBeGreaterThan(0);
+  });
+});
+
+describe("product photos", () => {
+  it("downloads a photo once, then serves it from the cache", async () => {
+    photosOnline = true;
+    const before = photoDownloads;
+    const first = await fetch(`${baseUrl}/images/cast-iron-pan-28.jpg`);
+    expect(first.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await first.arrayBuffer())).toEqual(JPEG_BYTES);
+    await fetch(`${baseUrl}/images/cast-iron-pan-28.jpg`);
+    expect(photoDownloads - before).toBe(1);
+  });
+
+  it("falls back to the drawn placeholder when the photo cannot be downloaded", async () => {
+    photosOnline = false;
+    const response = await fetch(`${baseUrl}/images/enamel-mug.jpg`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/svg+xml");
+  });
+
+  it("sends the photo credit with the product", async () => {
+    const product = api.store.getProductBySlug("cast-iron-pan-28");
+    expect(product?.images[0]?.url).toMatch(/\/images\/cast-iron-pan-28\.jpg$/);
+    expect(product?.images[0]?.credit).toMatchObject({ creator: expect.any(String), license: expect.any(String) });
   });
 });

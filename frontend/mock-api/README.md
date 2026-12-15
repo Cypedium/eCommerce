@@ -6,6 +6,26 @@ A single Node process that stands in for everything the frontends talk to, so th
 - **Identity provider:** OIDC discovery, Authorization Code + PKCE, refresh tokens and client credentials, with a page to pick a test user. Tokens are HS256 JWTs signed with a key generated at start-up, so they stop working when the process restarts.
 - **Klarna test page:** `/klarna-test/pay`, with Approve and Decline.
 
+## Catalog and photos
+
+The mock catalog has 130 products: 60 kitchen, 30 outdoor and 40 home. Each product type in [`src/catalog-data.ts`](src/catalog-data.ts) is expanded into size or colour variants by [`src/seed.ts`](src/seed.ts). Five hand-written products keep fixed IDs and stock for the tests; for example, `enamel-mug` has 1 unit, for the last-unit race.
+
+Every product has a real, openly licensed photo (CC BY, CC0 or public domain) found through [Openverse](https://openverse.org):
+
+- [`src/data/image-picks.json`](src/data/image-picks.json) lists the chosen photos. Each was checked by eye to show the product, with no people in focus.
+- [`src/data/product-images.json`](src/data/product-images.json) holds each photo's creator, license and source. The storefront shows this credit under the photo and on `/photo-credits`, as CC BY requires.
+- `GET /images/{slug}.jpg` downloads the photo once and keeps it in `.cache/images/` (about 6 MB, not in Git). Without internet it serves the drawn placeholder instead.
+
+To change the photos:
+
+```bash
+node scripts/build-image-manifest.ts search   # cache candidates per product type in .cache/openverse/
+# look at the candidates, then edit src/data/image-picks.json
+node scripts/build-image-manifest.ts build    # rewrite src/data/product-images.json
+```
+
+## Roles
+
 It checks roles like the real services do (401 with no token, 403 for the wrong role, customers see only their own orders). It is not a substitute for contract tests against the real services, and it is never deployed.
 
 ```bash

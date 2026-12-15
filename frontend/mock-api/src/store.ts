@@ -9,6 +9,7 @@ import {
   type OrderStatus,
   type PickJob,
   type Product,
+  type ProductImage,
   type ProductInput,
   type ShippingAddress,
 } from "@shop/shared";
@@ -35,7 +36,7 @@ interface ProductRecord {
   priceAmount: number;
   categorySlugs: string[];
   attributes: { name: string; value: string }[];
-  images: { url: string; alt: string }[];
+  images: ProductImage[];
   onHand: number;
   reserved: number;
 }
@@ -119,12 +120,21 @@ export const createStore = (options: StoreOptions) => {
   const pickJobs = new Map<string, PickJob>();
   let orderSequence = 100000;
 
-  const imageFor = (slug: string, name: string) => [
+  /** Seed photos by the slug in their URL, for the /images/{slug}.jpg endpoint. */
+  const photoSources = new Map<string, string>();
+
+  const imageFor = (slug: string, name: string): ProductImage[] => [
     { url: `${options.publicUrl}/images/${slug}.svg`, alt: name },
   ];
 
-  for (const seed of SEED_PRODUCTS) {
-    products.set(seed.id, { ...seed, images: imageFor(seed.slug, seed.name), reserved: 0 });
+  for (const { photo, ...seed } of SEED_PRODUCTS) {
+    let images = imageFor(seed.slug, seed.name);
+    if (photo) {
+      photoSources.set(seed.slug, photo.thumbnailUrl);
+      const { creator, license, licenseUrl, sourceUrl } = photo;
+      images = [{ url: `${options.publicUrl}/images/${seed.slug}.jpg`, alt: seed.name, credit: { creator, license, licenseUrl, sourceUrl } }];
+    }
+    products.set(seed.id, { ...seed, images, reserved: 0 });
   }
 
   const toProduct = (record: ProductRecord): Product => ({
@@ -200,6 +210,9 @@ export const createStore = (options: StoreOptions) => {
   };
 
   return {
+    /** Where to download the photo for /images/{slug}.jpg, if the product has one. */
+    photoSourceFor: (slug: string): string | undefined => photoSources.get(slug),
+
     // ---- catalog-service (GraphQL) ----
     listCategories: (): Category[] => [...categories.values()],
 

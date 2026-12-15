@@ -1,5 +1,8 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { formatMoney, ORDER_STATUSES, type OrderStatus, type ProductInput, type Role } from "@shop/shared";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { formatMoney, ORDER_STATUSES, type ImageCredit, type OrderStatus, type ProductImage, type ProductInput, type Role } from "@shop/shared";
 import { createOidc, isLocalUrl, type TokenClaims } from "./oidc.ts";
 import { badRequest, notFound, ProblemError } from "./problem.ts";
 import { createStore } from "./store.ts";
@@ -7,7 +10,30 @@ import { createStore } from "./store.ts";
 export interface MockApiOptions {
   publicUrl: string;
   allowedOrigins: string[];
+  /** Where downloaded product photos are kept. Defaults to mock-api/.cache/images. */
+  imageCacheDir?: string;
+  /** Downloads a photo. Replaced in tests so they never touch the network. */
+  fetchImage?: (url: string) => Promise<Buffer>;
 }
+
+const DEFAULT_IMAGE_CACHE = fileURLToPath(new URL("../.cache/images/", import.meta.url));
+const IMAGE_FETCH_TIMEOUT_MS = 15_000;
+
+const downloadImage = async (url: string): Promise<Buffer> => {
+  const response = await fetch(url, {
+    headers: { "user-agent": "ecommerce-mock-api (local development)" },
+    signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Photo download failed with ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+};
+
+/** Content type from the file's first bytes (Openverse thumbnails are JPEG, PNG or WebP). */
+const imageType = (bytes: Buffer): string => {
+  if (bytes.subarray(0, 4).toString("hex") === "89504e47") return "image/png";
+  if (bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  return "image/jpeg";
+};
 
 const MAX_BODY_BYTES = 1_000_000;
 const SSO_COOKIE = "mock_sso";
@@ -99,6 +125,19 @@ const productImage = (slug: string): string => {
 </svg>`;
 };
 
+const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+const parseImages = (value: unknown): ProductImage[] =>
+  (Array.isArray(value) ? value : []).flatMap((entry: Record<string, unknown> | null) => {
+    if (!entry || !trimmed(entry.url)) return [];
+    const credit = entry.credit as Record<string, unknown> | null | undefined;
+    const parsedCredit: ImageCredit | undefined =
+      credit && trimmed(credit.creator)
+        ? { creator: trimmed(credit.creator), license: trimmed(credit.license), licenseUrl: trimmed(credit.licenseUrl), sourceUrl: trimmed(credit.sourceUrl) }
+        : undefined;
+    return [{ url: trimmed(entry.url), alt: trimmed(entry.alt), ...(parsedCredit ? { credit: parsedCredit } : {}) }];
+  });
+
 const parseProductInput = (value: unknown): ProductInput => {
   const input = (value ?? {}) as Record<string, unknown>;
   const text = (key: string): string => {
@@ -114,7 +153,7 @@ const parseProductInput = (value: unknown): ProductInput => {
     priceAmount: Number(input.priceAmount),
     currency: text("currency"),
     categorySlugs: list<string>("categorySlugs").filter((slug) => typeof slug === "string"),
-    images: list<{ url: string; alt: string }>("images"),
+    images: parseImages(input.images),
     attributes: list<{ name: string; value: string }>("attributes"),
   };
 };
@@ -123,6 +162,30 @@ export const createMockApi = (options: MockApiOptions) => {
   const issuer = `${options.publicUrl}/oidc`;
   const oidc = createOidc(issuer);
   const store = createStore({ publicUrl: options.publicUrl });
+  const imageCacheDir = options.imageCacheDir ?? DEFAULT_IMAGE_CACHE;
+  const fetchImage = options.fetchImage ?? downloadImage;
+
+  /** Serves a product photo, downloading it on first use; falls back to the drawn placeholder. */
+  const sendPhoto = async (res: ServerResponse, slug: string): Promise<void> => {
+    const file = join(imageCacheDir, `${slug}.img`);
+    let bytes: Buffer | null = await readFile(file).catch(() => null);
+    const source = store.photoSourceFor(slug);
+    if (!bytes && source) {
+      try {
+        const downloaded = await fetchImage(source);
+        await mkdir(imageCacheDir, { recursive: true });
+        await writeFile(file, downloaded);
+        bytes = downloaded;
+      } catch {
+        bytes = null; // offline or the source is gone: show the placeholder instead
+      }
+    }
+    res.setHeader("cache-control", "public, max-age=86400");
+    if (!bytes) return send(res, 200, productImage(slug), "image/svg+xml");
+    res.statusCode = 200;
+    res.setHeader("content-type", imageType(bytes));
+    res.end(bytes);
+  };
 
   const authenticate = (req: IncomingMessage): TokenClaims => {
     const header = req.headers.authorization ?? "";
@@ -190,6 +253,8 @@ export const createMockApi = (options: MockApiOptions) => {
     let match: RegExpMatchArray | null;
 
     if (path === "/health") return send(res, 200, { status: "UP" });
+
+    if ((match = path.match(/^\/images\/([a-z0-9-]+)\.jpg$/))) return sendPhoto(res, match[1]!);
 
     if ((match = path.match(/^\/images\/([a-z0-9-]+)\.svg$/))) {
       res.setHeader("cache-control", "public, max-age=3600");

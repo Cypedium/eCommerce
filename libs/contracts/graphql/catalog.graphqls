@@ -1,0 +1,74 @@
+# catalog-service GraphQL schema (v1).
+# Storefront reads product + price + stock in one query (CAT-2). Admin writes products (user story 6).
+# Every operation needs a valid JWT. Mutations need the `admin` role.
+
+type Query {
+  "Products, optionally filtered by category slug. Postgres filtering only (no search engine in the MVP)."
+  products(categorySlug: String, first: Int = 50): [Product!]!
+  product(slug: String!): Product
+  productsByIds(ids: [ID!]!): [Product!]!
+  categories: [Category!]!
+}
+
+type Mutation {
+  createProduct(input: ProductInput!): Product!
+  updateProduct(id: ID!, input: ProductInput!): Product!
+}
+
+type Product {
+  id: ID!
+  slug: String!
+  sku: String!
+  name: String!
+  description: String!
+  images: [ProductImage!]!
+  price: Money!
+  attributes: [ProductAttribute!]!
+  categories: [Category!]!
+  "Units available to sell. Kept in sync from the inventory.stock-changed topic."
+  stockAvailable: Int!
+}
+
+type Category {
+  id: ID!
+  slug: String!
+  name: String!
+}
+
+type ProductImage {
+  url: String!
+  alt: String!
+}
+
+type ProductAttribute {
+  name: String!
+  value: String!
+}
+
+"Amount in minor units (öre for SEK)."
+type Money {
+  amount: Int!
+  currency: String!
+}
+
+input ProductInput {
+  slug: String!
+  sku: String!
+  name: String!
+  description: String!
+  priceAmount: Int!
+  currency: String!
+  categorySlugs: [String!]!
+  images: [ProductImageInput!]!
+  attributes: [ProductAttributeInput!]!
+}
+
+input ProductImageInput {
+  url: String!
+  alt: String!
+}
+
+input ProductAttributeInput {
+  name: String!
+  value: String!
+}

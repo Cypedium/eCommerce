@@ -1,0 +1,46 @@
+openapi: 3.1.0
+info:
+  title: inventory-service admin API
+  version: 1.0.0
+  description: |
+    PROPOSED: admin stock edits (user story 6). inventory-service otherwise exposes only gRPC
+    (ReserveStock, ReleaseStock) to order-service. Needs approval before the backend implements it.
+    A change emits inventory.stock-changed, which updates catalog-service's stockAvailable.
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /admin/stock/{productId}:
+    put:
+      summary: Set the on-hand quantity of a product
+      x-roles: [admin]
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [onHand]
+              properties:
+                onHand: { type: integer, minimum: 0, maximum: 1000000 }
+      responses:
+        "200":
+          description: New stock level
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [productId, onHand, reserved, available]
+                properties:
+                  productId: { type: string }
+                  onHand: { type: integer }
+                  reserved: { type: integer }
+                  available: { type: integer }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+        "409": { description: onHand would drop below reserved units, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

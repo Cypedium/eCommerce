@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: order-service
+  version: 1.0.0
+  description: |
+    Carts, checkout and orders. Served through APIM under /v1.
+    Customers see only their own carts and orders (order.customerId == token sub).
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /cart:
+    get:
+      summary: The caller's cart
+      x-roles: [customer]
+      responses:
+        "200": { description: Cart, content: { application/json: { schema: { $ref: "#/components/schemas/Cart" } } } }
+        "401": { $ref: "./common.v1.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+  /cart/items:
+    post:
+      summary: Add a product to the cart (adds to the quantity if already present)
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, quantity]
+              properties:
+                productId: { type: string }
+                quantity: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        "200": { description: Updated cart, content: { application/json: { schema: { $ref: "#/components/schemas/Cart" } } } }
+        "401": { $ref: "./common.v1.yaml#/components/responses/Unauthorized" }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+  /cart/items/{productId}:
+    parameters:
+      - { name: productId, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: Set the quantity of a cart line
+      x-roles: [customer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { type: integer, minimum: 1, maximum: 99 }
+      responses:
+        "200": { description: Updated cart, content: { application/json: { schema: { $ref: "#/components/schemas/Cart" } } } }
+    delete:
+      summary: Remove a cart line
+      x-roles: [customer]
+      responses:
+        "200": { description: Updated cart, content: { application/json: { schema: { $ref: "#/components/schemas/Cart" } } } }
+  /checkout:
+    post:
+      summary: Turn the cart into an order (ORD-1)
+      description: |
+        Reserves stock synchronously over gRPC (inventory-service ReserveStock), creates the order and
+        publishes order.placed through the outbox. Idempotent: repeating a request with the same
+        Idempotency-Key returns the original result. If the payment provider needs the shopper to approve
+        the payment, nextAction holds the provider-hosted URL.
+      x-roles: [customer]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [shippingAddress, returnUrl]
+              properties:
+                shippingAddress: { $ref: "./common.v1.yaml#/components/schemas/ShippingAddress" }
+                returnUrl: { type: string, format: uri, description: Where the payment page sends the shopper back }
+      responses:
+        "201": { description: Order created, content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutResult" } } } }
+        "400": { description: Invalid address or empty cart, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+        "409": { description: Not enough stock for one or more lines, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+  /orders:
+    get:
+      summary: The caller's orders, newest first
+      x-roles: [customer]
+      responses:
+        "200":
+          description: Orders
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Order" } } } }
+  /orders/{orderId}:
+    get:
+      summary: One of the caller's orders, with status history (ORD-2)
+      x-roles: [customer]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Order, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+  /admin/orders:
+    get:
+      summary: All orders, filtered by status and date (ADM-1)
+      x-roles: [admin]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/OrderStatus" } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Orders, newest first
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Order" } } } }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+  /admin/orders/{orderId}:
+    get:
+      summary: Any order, with status history and failed step
+      x-roles: [admin]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Order, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PLACED, STOCK_RESERVED, PAYMENT_CAPTURED, PACKED, SHIPPED, PAYMENT_FAILED, CANCELLED]
+    CartLine:
+      type: object
+      required: [productId, slug, name, quantity, unitPrice, lineTotal, stockAvailable]
+      properties:
+        productId: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        quantity: { type: integer }
+        unitPrice: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        lineTotal: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        stockAvailable: { type: integer }
+    Cart:
+      type: object
+      required: [lines, total, itemCount]
+      properties:
+        lines: { type: array, items: { $ref: "#/components/schemas/CartLine" } }
+        total: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        itemCount: { type: integer }
+    Order:
+      type: object
+      required: [id, number, customerId, customerEmail, status, createdAt, updatedAt, lines, total, shippingAddress, history]
+      properties:
+        id: { type: string }
+        number: { type: string, example: "SO-100042" }
+        customerId: { type: string }
+        customerEmail: { type: string }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [productId, name, quantity, unitPrice]
+            properties:
+              productId: { type: string }
+              name: { type: string }
+              quantity: { type: integer }
+              unitPrice: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        total: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        shippingAddress: { $ref: "./common.v1.yaml#/components/schemas/ShippingAddress" }
+        trackingNumber: { type: string }
+        trackingUrl: { type: string, format: uri }
+        history:
+          type: array
+          items:
+            type: object
+            required: [status, at]
+            properties:
+              status: { $ref: "#/components/schemas/OrderStatus" }
+              at: { type: string, format: date-time }
+              detail: { type: string }
+    CheckoutResult:
+      type: object
+      required: [order]
+      properties:
+        order: { $ref: "#/components/schemas/Order" }
+        nextAction:
+          type: object
+          required: [type, url]
+          properties:
+            type: { type: string, enum: [redirect] }
+            url: { type: string, format: uri }

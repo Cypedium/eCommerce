@@ -1,0 +1,67 @@
+import type { Product } from "@shop/shared";
+import { describe, expect, it } from "vitest";
+import { itemListJsonLd, metaDescription, productJsonLd, stockLabel, toJsonLd } from "../app/utils/catalog";
+import { errorMessage, errorStatus } from "../app/utils/errors";
+
+const product: Product = {
+  id: "p1",
+  slug: "enamel-mug",
+  sku: "OUT-MUG",
+  name: "Enamel mug",
+  description: "A mug.",
+  images: [{ url: "https://img.test/mug.svg", alt: "Mug" }],
+  price: { amount: 14900, currency: "SEK" },
+  attributes: [],
+  categories: [],
+  stockAvailable: 0,
+};
+
+describe("catalog SEO helpers", () => {
+  it("describes stock levels", () => {
+    expect(stockLabel(0)).toBe("Out of stock");
+    expect(stockLabel(3)).toBe("Only 3 left");
+    expect(stockLabel(50)).toBe("In stock");
+  });
+
+  it("builds Product structured data with an Offer", () => {
+    const data = productJsonLd(product, "https://shop.test");
+    expect(data["@type"]).toBe("Product");
+    expect(data.offers).toMatchObject({
+      price: "149.00",
+      priceCurrency: "SEK",
+      availability: "https://schema.org/OutOfStock",
+      url: "https://shop.test/products/enamel-mug",
+    });
+  });
+
+  it("builds an ItemList with positions", () => {
+    expect(itemListJsonLd([product], "https://shop.test").itemListElement[0]).toMatchObject({ position: 1 });
+  });
+
+  it("escapes characters that could end the script tag", () => {
+    const json = toJsonLd({ name: "</script><script>alert(1)</script>" });
+    expect(json).not.toContain("</script>");
+    expect(JSON.parse(json)).toEqual({ name: "</script><script>alert(1)</script>" });
+  });
+
+  it("shortens meta descriptions at a word boundary", () => {
+    const text = "word ".repeat(60);
+    const result = metaDescription(text);
+    expect(result.length).toBeLessThanOrEqual(155);
+    expect(result.endsWith("…")).toBe(true);
+    expect(metaDescription("Short text.")).toBe("Short text.");
+  });
+});
+
+describe("error helpers", () => {
+  it("prefers the problem detail", () => {
+    const error = { statusCode: 409, data: { statusMessage: "Conflict", data: { detail: "Not enough stock" } } };
+    expect(errorMessage(error)).toBe("Not enough stock");
+    expect(errorStatus(error)).toBe(409);
+  });
+
+  it("falls back to the status message, then a generic text", () => {
+    expect(errorMessage({ data: { statusMessage: "Sign in to continue" } })).toBe("Sign in to continue");
+    expect(errorMessage(null)).toMatch(/Something went wrong/);
+  });
+});

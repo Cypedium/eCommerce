@@ -1,0 +1,64 @@
+# storefront-web
+
+The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend-for-frontend (BFF):
+
+- It runs the OIDC Authorization Code + PKCE flow as a confidential client and keeps the tokens server-side.
+- The browser gets only an HttpOnly, sealed `shop_session` cookie holding a random session key. Tokens and the guest cart live in Nitro storage: memory locally, Redis in the cluster (configure the `sessions` mount).
+- The browser never calls APIM. It calls the BFF routes below, and the BFF calls APIM with the shopper's token, or with its own client-credentials token for anonymous catalog reads.
+
+## Pages
+
+| Route | Rendering | Notes |
+| --- | --- | --- |
+| `/` | SSR, cached 60 s (SWR) | All products. Title, meta description, canonical, `ItemList` JSON-LD |
+| `/categories/:slug` | SSR, cached 60 s | Products in one category |
+| `/products/:slug` | SSR, cached 60 s | `Product` + `Offer` JSON-LD, add to cart, photo credit |
+| `/cart` | Client | Guest or shopper cart |
+| `/checkout` | Client, signed in | Shipping address, then redirect to the Klarna (test mode) payment page |
+| `/checkout/complete` | Client, signed in | Klarna return URL, forwards to the order page |
+| `/photo-credits` | SSR, cached 1 h | Creator and license of every product photo |
+| `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed |
+
+Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.
+
+## BFF API
+
+| Method and path | Auth | Calls |
+| --- | --- | --- |
+| `GET /api/session` | none | Who is signed in |
+| `GET /api/catalog/products?category=` | none (service token) | catalog GraphQL `products` |
+| `GET /api/catalog/products/:slug` | none (service token) | catalog GraphQL `product` |
+| `GET /api/catalog/categories` | none (service token) | catalog GraphQL `categories` |
+| `GET /api/cart` | guest or customer | guest cart priced from catalog, or `GET /v1/cart` |
+| `POST /api/cart/items` | guest or customer | guest cart, or `POST /v1/cart/items` |
+| `PATCH`, `DELETE /api/cart/items/:productId` | guest or customer | guest cart, or `/v1/cart/items/{id}` |
+| `POST /api/checkout` | customer | `POST /v1/checkout` with `Idempotency-Key` |
+| `GET /api/orders`, `GET /api/orders/:id` | customer | `/v1/orders` (the service enforces ownership) |
+| `GET /auth/login?returnTo=` | none | Starts sign-in (`returnTo` must be a relative path) |
+| `GET /auth/callback` | none | Code exchange, ID token checks, new session key, guest-cart merge |
+| `POST /auth/logout` | none | Ends the session and the identity provider session |
+
+`POST`, `PATCH` and `DELETE` requests must carry an `Origin` header matching `NUXT_PUBLIC_SITE_URL` (CSRF protection on top of `SameSite=Lax`). Errors from the services pass through as RFC 7807 problem details.
+
+## Environment variables
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `NUXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public origin. Used for canonical URLs, redirects and the Origin check |
+| `NUXT_API_BASE_URL` | `http://localhost:4000` | APIM base URL (REST under `/v1`) |
+| `NUXT_CATALOG_GRAPHQL_URL` | `http://localhost:4000/catalog/graphql` | Catalog GraphQL endpoint behind APIM |
+| `NUXT_OIDC_ISSUER` | `http://localhost:4000/oidc` | Keycloak realm, Entra External ID tenant or the mock |
+| `NUXT_OIDC_CLIENT_ID` | `storefront-web` | |
+| `NUXT_OIDC_CLIENT_SECRET` | none | Secret. `.env` locally, Key Vault in Azure |
+| `NUXT_OIDC_SCOPE` | `openid profile email offline_access` | |
+| `NUXT_SESSION_PASSWORD` | none | Secret, at least 32 characters. Seals the session cookie |
+| `NUXT_SESSION_COOKIE_SECURE` | `true` | Set `false` only for plain-http localhost |
+
+## Commands
+
+```bash
+pnpm --filter storefront-web dev      # dev server on :3000
+pnpm --filter storefront-web build    # production build in .output/
+pnpm --filter storefront-web test     # Vitest: OIDC, PKCE, redirects, guest cart, backend client, SEO helpers
+pnpm --filter storefront-web lint     # TypeScript 7 check of server and app .ts files
+```

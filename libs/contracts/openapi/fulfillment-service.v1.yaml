@@ -1,0 +1,62 @@
+openapi: 3.1.0
+info:
+  title: fulfillment-service
+  version: 1.0.0
+  description: Pick-and-pack jobs for the warehouse UI (FUL-1). One worker claims a job at a time.
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /pick-jobs:
+    get:
+      summary: Pick jobs that are open or claimed, oldest first
+      x-roles: [warehouse, admin]
+      responses:
+        "200":
+          description: Pick jobs
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/PickJob" } } } }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+  /pick-jobs/{jobId}/claim:
+    post:
+      summary: Claim an open job for the caller
+      x-roles: [warehouse]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Claimed job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
+        "409": { description: Already claimed by someone else, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+  /pick-jobs/{jobId}/packed:
+    post:
+      summary: Mark a claimed job packed; emits fulfillment.packed, which triggers the label request
+      x-roles: [warehouse]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Packed job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
+        "409": { description: Job not claimed by the caller, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    PickJob:
+      type: object
+      required: [id, orderId, orderNumber, status, createdAt, lines, shippingAddress]
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        orderNumber: { type: string }
+        status: { type: string, enum: [OPEN, CLAIMED, PACKED] }
+        createdAt: { type: string, format: date-time }
+        claimedBy: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [productId, sku, name, quantity]
+            properties:
+              productId: { type: string }
+              sku: { type: string }
+              name: { type: string }
+              quantity: { type: integer }
+        shippingAddress: { $ref: "./common.v1.yaml#/components/schemas/ShippingAddress" }

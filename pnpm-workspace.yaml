@@ -1,0 +1,12 @@
+packages:
+  - frontend/storefront-web
+  - frontend/admin-web
+  - frontend/mock-api
+  - frontend/packages/*
+
+# Dependencies allowed to run install scripts (pnpm blocks all others).
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - vite@8.4.4

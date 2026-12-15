@@ -1,0 +1,26 @@
+{
+  "name": "storefront-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "preview": "node .output/server/index.mjs",
+    "postinstall": "nuxt prepare",
+    "lint": "nuxt prepare && tsc -p .nuxt/tsconfig.server.json && tsc -p .nuxt/tsconfig.app.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shop/shared": "workspace:*",
+    "nuxt": "4.7.1",
+    "pinia": "4.1.0",
+    "vue": "3.5.47",
+    "vue-router": "5.7.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

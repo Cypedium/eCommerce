@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { createStore, SAGA_TIMEOUT_MS } from "../src/store.ts";
+import { ProblemError } from "../src/problem.ts";
+
+const address = {
+  fullName: "Anna Andersson",
+  street: "Storgatan 1",
+  postalCode: "111 22",
+  city: "Stockholm",
+  country: "SE",
+  email: "anna@example.test",
+};
+const anna = { sub: "cust-anna", email: "anna@example.test" };
+const bertil = { sub: "cust-bertil", email: "bertil@example.test" };
+const RETURN_URL = "http://localhost:3000/orders/x";
+
+const setup = () => {
+  let clock = new Date("2026-12-15T10:00:00Z");
+  const tasks: (() => void)[] = [];
+  const store = createStore({
+    publicUrl: "http://localhost:4000",
+    now: () => clock,
+    schedule: (task) => void tasks.push(task),
+  });
+  return {
+    store,
+    advance: (ms: number) => (clock = new Date(clock.getTime() + ms)),
+    runScheduled: () => tasks.splice(0).forEach((task) => task()),
+  };
+};
+
+const status = (fn: () => unknown): number => {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof ProblemError) return error.status;
+    throw error;
+  }
+  return 200;
+};
+
+describe("mock store saga", () => {
+  it("takes a paid order all the way to Shipped with a tracking number", () => {
+    const { store, runScheduled } = setup();
+    store.addToCart(anna.sub, "prod-1001", 2);
+    const { order, nextAction } = store.checkout(anna, "key-0001", address, RETURN_URL);
+    expect(order.status).toBe("STOCK_RESERVED");
+    expect(nextAction?.url).toContain("/klarna-test/pay");
+    expect(store.getCart(anna.sub).itemCount).toBe(0);
+    expect(store.getProductBySlug("cast-iron-pan-28")?.stockAvailable).toBe(23);
+
+    store.completePayment(order.id, true);
+    const [job] = store.listPickJobs();
+    expect(job?.orderId).toBe(order.id);
+
+    store.claimPickJob(job!.id, "staff-warehouse");
+    store.markPacked(job!.id, "staff-warehouse");
+    expect(store.getOrder(order.id).status).toBe("PACKED");
+    runScheduled();
+
+    const shipped = store.getOrder(order.id);
+    expect(shipped.status).toBe("SHIPPED");
+    expect(shipped.trackingNumber).toMatch(/^PN\d+SE$/);
+    expect(shipped.history.map((change) => change.status)).toEqual([
+      "PLACED",
+      "STOCK_RESERVED",
+      "PAYMENT_CAPTURED",
+      "PACKED",
+      "SHIPPED",
+    ]);
+    expect(store.getProductBySlug("cast-iron-pan-28")?.stockAvailable).toBe(23);
+  });
+
+  it("releases reserved stock when the payment fails", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1004", 3);
+    const { order } = store.checkout(anna, "key-0002", address, RETURN_URL);
+    expect(store.getProductBySlug("wool-blanket-grey")?.stockAvailable).toBe(1);
+
+    store.completePayment(order.id, false);
+    expect(store.getOrder(order.id).status).toBe("PAYMENT_FAILED");
+    expect(store.getProductBySlug("wool-blanket-grey")?.stockAvailable).toBe(4);
+    expect(store.listPickJobs()).toHaveLength(0);
+  });
+
+  it("lets exactly one of two shoppers buy the last unit", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1005", 1);
+    store.addToCart(bertil.sub, "prod-1005", 1);
+    expect(status(() => store.checkout(anna, "key-a", address, RETURN_URL))).toBe(200);
+    expect(status(() => store.checkout(bertil, "key-b", address, RETURN_URL))).toBe(409);
+  });
+
+  it("returns the same order for a repeated Idempotency-Key", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    const first = store.checkout(anna, "key-same", address, RETURN_URL);
+    const second = store.checkout(anna, "key-same", address, RETURN_URL);
+    expect(second.order.id).toBe(first.order.id);
+    expect(store.listOrdersFor(anna.sub)).toHaveLength(1);
+  });
+
+  it("hides other customers' orders", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    const { order } = store.checkout(anna, "key-0003", address, RETURN_URL);
+    expect(status(() => store.getOrderFor(bertil.sub, order.id))).toBe(404);
+    expect(store.listOrdersFor(bertil.sub)).toHaveLength(0);
+  });
+
+  it("cancels orders stuck past the saga timeout and releases stock", () => {
+    const { store, advance } = setup();
+    store.addToCart(anna.sub, "prod-1003", 2);
+    const { order } = store.checkout(anna, "key-0004", address, RETURN_URL);
+    advance(SAGA_TIMEOUT_MS + 1);
+    expect(store.sweepStuckOrders()).toBe(1);
+    expect(store.getOrder(order.id).status).toBe("CANCELLED");
+    expect(store.getProductBySlug("trail-thermos-750")?.stockAvailable).toBe(12);
+  });
+
+  it("lets only the claiming worker pack a job", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    const { order } = store.checkout(anna, "key-0005", address, RETURN_URL);
+    store.completePayment(order.id, true);
+    const [job] = store.listPickJobs();
+    store.claimPickJob(job!.id, "worker-1");
+    expect(status(() => store.claimPickJob(job!.id, "worker-2"))).toBe(409);
+    expect(status(() => store.markPacked(job!.id, "worker-2"))).toBe(409);
+  });
+
+  it("rejects an invalid shipping address and an empty cart", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    expect(status(() => store.checkout(anna, "key-0006", { ...address, postalCode: "abc" }, RETURN_URL))).toBe(400);
+    expect(status(() => store.checkout(bertil, "key-0007", address, RETURN_URL))).toBe(400);
+  });
+
+  it("refuses to set stock below the reserved units", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1004", 3);
+    store.checkout(anna, "key-0008", address, RETURN_URL);
+    expect(status(() => store.setStock("prod-1004", 2))).toBe(409);
+    expect(store.setStock("prod-1004", 10)).toEqual({ productId: "prod-1004", onHand: 10, reserved: 3, available: 7 });
+  });
+});

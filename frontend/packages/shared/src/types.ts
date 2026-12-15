@@ -39,6 +39,19 @@ export interface Product {
   stockAvailable: number;
 }
 
+/** Admin create/update payload for catalog-service (GraphQL ProductInput). */
+export interface ProductInput {
+  slug: string;
+  sku: string;
+  name: string;
+  description: string;
+  priceAmount: number;
+  currency: string;
+  categorySlugs: string[];
+  images: ProductImage[];
+  attributes: ProductAttribute[];
+}
+
 export interface CartLine {
   productId: string;
   slug: string;

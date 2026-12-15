@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { formatMoney, ORDER_STATUSES, type OrderStatus, type Role } from "@shop/shared";
+import { formatMoney, ORDER_STATUSES, type OrderStatus, type ProductInput, type Role } from "@shop/shared";
 import { createOidc, isLocalUrl, type TokenClaims } from "./oidc.ts";
 import { badRequest, notFound, ProblemError } from "./problem.ts";
-import { createStore, type ProductInput } from "./store.ts";
+import { createStore } from "./store.ts";
 
 export interface MockApiOptions {
   publicUrl: string;
@@ -250,7 +250,9 @@ export const createMockApi = (options: MockApiOptions) => {
       if (!isLocalUrl(returnUrl)) throw badRequest("returnUrl must be a localhost URL");
       if (method === "POST") {
         store.completePayment(order.id, params.get("decision") === "approve");
-        return redirect(res, returnUrl);
+        const back = new URL(returnUrl);
+        back.searchParams.set("orderId", order.id);
+        return redirect(res, back.toString());
       }
       const hidden = `<input type="hidden" name="orderId" value="${escapeHtml(order.id)}"><input type="hidden" name="returnUrl" value="${escapeHtml(returnUrl)}">`;
       return send(

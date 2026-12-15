@@ -9,6 +9,7 @@ import {
   type OrderStatus,
   type PickJob,
   type Product,
+  type ProductInput,
   type ShippingAddress,
 } from "@shop/shared";
 import { badRequest, conflict, notFound } from "./problem.ts";
@@ -37,18 +38,6 @@ interface ProductRecord {
   images: { url: string; alt: string }[];
   onHand: number;
   reserved: number;
-}
-
-export interface ProductInput {
-  slug: string;
-  sku: string;
-  name: string;
-  description: string;
-  priceAmount: number;
-  currency: string;
-  categorySlugs: string[];
-  images: { url: string; alt: string }[];
-  attributes: { name: string; value: string }[];
 }
 
 export interface Customer {

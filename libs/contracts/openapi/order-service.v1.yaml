@@ -81,7 +81,7 @@ paths:
               required: [shippingAddress, returnUrl]
               properties:
                 shippingAddress: { $ref: "./common.v1.yaml#/components/schemas/ShippingAddress" }
-                returnUrl: { type: string, format: uri, description: Where the payment page sends the shopper back }
+                returnUrl: { type: string, format: uri, description: Where the payment page sends the shopper back. The orderId query parameter is added to it. }
       responses:
         "201": { description: Order created, content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutResult" } } } }
         "400": { description: Invalid address or empty cart, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }

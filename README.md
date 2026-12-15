@@ -72,8 +72,19 @@ Each service folder has its own README with its API, events and environment vari
 ### Prerequisites
 
 - Java 25
-- Node.js (current LTS) and pnpm
+- Node.js 22.22.3+, 24.15+ or 26 (current LTS), and pnpm 12
 - Docker with Docker Compose
+
+### Run only the frontends
+
+No Java services or Docker needed: a local mock API stands in for APIM, the services and the identity provider. See [frontend/README.md](frontend/README.md).
+
+```bash
+pnpm install
+pnpm dev:mock-api                  # http://localhost:4000
+pnpm --filter storefront-web dev   # http://localhost:3000
+pnpm --filter admin-web dev        # http://localhost:5174
+```
 
 ### Run the full stack locally
 

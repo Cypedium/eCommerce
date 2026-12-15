@@ -36,6 +36,7 @@ export default defineNuxtConfig({
     "/": { swr: 60 },
     "/categories/**": { swr: 60 },
     "/products/**": { swr: 60 },
+    "/photo-credits": { swr: 3600 },
     "/cart": { ssr: false },
     "/checkout/**": { ssr: false },
   },

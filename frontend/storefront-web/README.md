@@ -12,10 +12,11 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 | --- | --- | --- |
 | `/` | SSR, cached 60 s (SWR) | All products. Title, meta description, canonical, `ItemList` JSON-LD |
 | `/categories/:slug` | SSR, cached 60 s | Products in one category |
-| `/products/:slug` | SSR, cached 60 s | `Product` + `Offer` JSON-LD, add to cart |
+| `/products/:slug` | SSR, cached 60 s | `Product` + `Offer` JSON-LD, add to cart, photo credit |
 | `/cart` | Client | Guest or shopper cart |
 | `/checkout` | Client, signed in | Shipping address, then redirect to the Klarna (test mode) payment page |
 | `/checkout/complete` | Client, signed in | Klarna return URL, forwards to the order page |
+| `/photo-credits` | SSR, cached 1 h | Creator and license of every product photo |
 | `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed |
 
 Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.

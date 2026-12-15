@@ -51,14 +51,10 @@ const addToCart = async () => {
   <article v-if="product" class="product-detail">
     <NuxtLink to="/" class="back-link">← All products</NuxtLink>
     <div class="product-layout">
-      <img
-        v-if="product.images[0]"
-        :src="product.images[0].url"
-        :alt="product.images[0].alt"
-        width="600"
-        height="450"
-        class="product-image"
-      />
+      <figure v-if="product.images[0]" class="product-figure">
+        <img :src="product.images[0].url" :alt="product.images[0].alt" width="600" height="450" class="product-image" />
+        <PhotoCredit v-if="product.images[0].credit" :credit="product.images[0].credit" />
+      </figure>
       <div>
         <h1>{{ product.name }}</h1>
         <p class="price price-large">{{ formatMoney(product.price) }}</p>

@@ -51,6 +51,7 @@ onMounted(async () => {
   <footer class="site-footer">
     <div class="container">
       Portfolio demo. Payments run in Klarna test mode and shipping in the PostNord sandbox: no real money or parcels move.
+      <NuxtLink to="/photo-credits">Photo credits</NuxtLink>
     </div>
   </footer>
 </template>

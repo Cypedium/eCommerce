@@ -13,10 +13,13 @@ export interface BackendConfig {
 
 type FetchLike = typeof fetch;
 
+/** The whole MVP catalog fits in one page (130 products); pagination comes with search in P2. */
+const CATALOG_PAGE_SIZE = 200;
+
 const PRODUCT_FIELDS = `
   fragment ProductFields on Product {
     id slug sku name description stockAvailable
-    images { url alt }
+    images { url alt credit { creator license licenseUrl sourceUrl } }
     price { amount currency }
     attributes { name value }
     categories { id slug name }
@@ -66,7 +69,7 @@ export const createBackend = (config: BackendConfig, accessToken: string, fetchI
 
   return {
     products: async (categorySlug?: string): Promise<Product[]> =>
-      (await graphql<{ products: Product[] }>("Products", { categorySlug: categorySlug ?? null, first: 50 })).products,
+      (await graphql<{ products: Product[] }>("Products", { categorySlug: categorySlug ?? null, first: CATALOG_PAGE_SIZE })).products,
     product: async (slug: string): Promise<Product | null> =>
       (await graphql<{ product: Product | null }>("Product", { slug })).product,
     productsByIds: async (ids: string[]): Promise<Product[]> =>

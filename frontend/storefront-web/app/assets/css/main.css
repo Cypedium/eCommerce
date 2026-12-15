@@ -238,6 +238,15 @@ h1 {
   color: inherit;
 }
 
+/* Photos come in many shapes: show them all as the same 4:3 crop. */
+.product-card img,
+.product-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--border);
+}
+
 .product-card-title {
   font-size: 1.05rem;
   margin: 0.75rem 1rem 0.25rem;
@@ -281,6 +290,28 @@ h1 {
 .product-image {
   border-radius: var(--radius);
   border: 1px solid var(--border);
+}
+
+.product-figure {
+  margin: 0;
+}
+
+.photo-credit {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 0.4rem;
+}
+
+.credits-list {
+  padding-left: 1.25rem;
+}
+
+.credits-list li {
+  margin-bottom: 0.4rem;
+}
+
+.site-footer a {
+  margin-left: 0.5rem;
 }
 
 .add-to-cart {

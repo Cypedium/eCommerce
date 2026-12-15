@@ -41,6 +41,7 @@ describe("backend client", () => {
     expect(body.operationName).toBe("Product");
     expect(body.variables).toEqual({ slug: "mug" });
     expect(body.query).toContain("stockAvailable");
+    expect(body.query).toContain("credit { creator license licenseUrl sourceUrl }");
   });
 
   it("raises GraphQL errors", async () => {

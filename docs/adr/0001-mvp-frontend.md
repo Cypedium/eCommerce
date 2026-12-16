@@ -21,5 +21,5 @@ The MVP needs a Nuxt storefront and a Vue admin app (CLAUDE.md §2, §4) before 
 
 - The apps run and can be demoed end to end with `pnpm dev:mock-api` and no Docker.
 - Templates have no type checking until the tooling catches up with TypeScript 7.
-- On 2026-12-16, line coverage was shared 94%, mock-api 75%, admin-web 56% and storefront-web 36%, so `pnpm test:coverage` fails for the two apps until their stores, server routes and auth utilities get tests.
+- Line coverage on 2026-12-16: shared 94%, mock-api 75%, admin-web 96%, storefront-web 99%. The storefront BFF tests run the real route handlers in an h3 app with a fake identity provider and API (`frontend/storefront-web/test/support/bff.ts`). Server-only branches guarded by `import.meta.server` are left to the end-to-end tests.
 - The mock can drift from the real services. Contract tests (`tests/contract`) remain the source of truth once the services exist.

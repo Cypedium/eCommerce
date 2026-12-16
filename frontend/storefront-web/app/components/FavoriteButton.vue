@@ -16,6 +16,6 @@ const active = computed(() => favorites.has(props.productId));
     :aria-label="`Save ${productName} to favorites`"
     @click="favorites.toggle(productId)"
   >
-    <AppIcon name="heart" :filled="active" :size="26" />
+    <AppIcon name="heart" :filled="active" :size="18" />
   </button>
 </template>

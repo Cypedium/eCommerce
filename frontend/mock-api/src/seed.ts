@@ -13,7 +13,7 @@ export interface SeedProduct {
   categorySlugs: string[];
   attributes: { name: string; value: string }[];
   onHand: number;
-  /** Sale discount in whole percent (5–30); absent when the product is not on sale. */
+  /** Sale discount in whole percent (one of DISCOUNT_STEPS); absent when the product is not on sale. */
   discountPercent?: number;
   /** Openly licensed photo from src/data/product-images.json. */
   photo?: ManifestImage;
@@ -33,8 +33,8 @@ const CATEGORY_PREFIX: Record<ProductType["category"], string> = { kitchen: "KIT
 const MIN_STOCK = 5;
 const STOCK_SPREAD = 46;
 const FIRST_GENERATED_ID = 2001;
-const MIN_DISCOUNT = 5;
-const MAX_DISCOUNT = 30;
+/** Sale discounts come in these steps only, in whole percent. */
+export const DISCOUNT_STEPS = [5, 10, 15, 20, 25] as const;
 
 /**
  * Hand-written products the tests rely on (fixed IDs, slugs and stock). `typeKey` links each to
@@ -133,16 +133,15 @@ const hashOf = (text: string): number => {
 const stockFor = (slug: string): number => MIN_STOCK + (hashOf(slug) % STOCK_SPREAD);
 
 /**
- * Puts a stable pseudo-random half of the catalog on sale at 5–30% off. Products are ranked by a
+ * Puts a stable pseudo-random half of the catalog on sale at 5, 10, 15, 20 or 25% off. Products are ranked by a
  * hash of their slug, so the same products are on sale in every run and every test.
  */
 const withSales = (products: SeedProduct[]): SeedProduct[] => {
   const ranked = [...products].sort((a, b) => hashOf(`sale:${a.slug}`) - hashOf(`sale:${b.slug}`));
   const onSale = new Set(ranked.slice(0, Math.floor(products.length / 2)).map((product) => product.id));
-  const spread = MAX_DISCOUNT - MIN_DISCOUNT + 1;
   return products.map((product) =>
     onSale.has(product.id)
-      ? { ...product, discountPercent: MIN_DISCOUNT + (hashOf(`off:${product.slug}`) % spread) }
+      ? { ...product, discountPercent: DISCOUNT_STEPS[hashOf(`off:${product.slug}`) % DISCOUNT_STEPS.length] }
       : product,
   );
 };

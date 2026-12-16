@@ -10,7 +10,7 @@ const credited = computed(() =>
   ),
 );
 
-const description = "Who took the product photos on Nordic Goods, and the open licenses they are shared under.";
+const description = "Who took the product photos on Aurell Goods, and the open licenses they are shared under.";
 useSeoMeta({ title: "Photo credits", description });
 useHead({ link: [{ rel: "canonical", href: `${siteUrl}/photo-credits` }] });
 </script>

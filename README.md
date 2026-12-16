@@ -71,7 +71,7 @@ Each service folder has its own README with its API, events and environment vari
 
 ### Prerequisites
 
-- Java 25
+- JDK 25 (Maven itself is downloaded by `./mvnw`)
 - Node.js 22.22.3+, 24.15+ or 26 (current LTS), and pnpm 12
 - Docker with Docker Compose
 
@@ -142,6 +142,10 @@ If another project already uses port 5432, set `POSTGRES_PORT` in `.env`, for ex
 | End-to-end (order to "Shipped") | `pnpm --dir tests/e2e test` |
 
 Integration tests use Testcontainers, so Docker must be running.
+
+Java modules inherit the root [pom.xml](pom.xml): unit tests run with Surefire, classes named `*IT` run with Failsafe, and `verify` fails if a module's line coverage is below 70% (JaCoCo). The build also refuses any JDK other than 25.
+
+If Maven fails with `PKIX path building failed`, an antivirus or proxy is inspecting HTTPS with a certificate the JDK doesn't trust. On Windows, let Java use the Windows certificate store: set the user environment variable `MAVEN_OPTS=-Djavax.net.ssl.trustStoreType=Windows-ROOT`.
 
 ### Nightly test reports
 

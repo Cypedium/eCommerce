@@ -6,6 +6,7 @@ dist/
 .nitro/
 .cache/
 coverage/
+target/
 
 # local secrets
 .env

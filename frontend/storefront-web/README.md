@@ -23,7 +23,7 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.
 
 - **Header**: icons for account (sign in, or "My orders" when signed in), favorites and cart, each with a text label for screen readers. Favorites and cart show a count badge.
-- **Favorites**: the heart on each product card toggles a favorite. IDs are kept in `localStorage` (`nordic-goods:favorites`), in this browser only; there is no favorites API yet.
+- **Favorites**: the heart on each product card toggles a favorite. IDs are kept in `localStorage` (`Aurell-goods:favorites`), in this browser only; there is no favorites API yet.
 - **Sale prices**: when the catalog returns `compareAtPrice`, cards and the product page show a `-N%` badge (cards) and the sale price before the struck-through old price. `price` is always what the shopper pays, so cart and checkout need no changes.
 
 ## BFF API

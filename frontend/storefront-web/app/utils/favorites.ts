@@ -1,5 +1,5 @@
 /** Browser storage key for the shopper's favorite product IDs (no personal data, so not a cookie). */
-export const FAVORITES_STORAGE_KEY = "nordic-goods:favorites";
+export const FAVORITES_STORAGE_KEY = "Aurell-goods:favorites";
 const MAX_FAVORITES = 500;
 
 /** Reads stored favorite IDs, ignoring anything malformed or tampered with. */

@@ -8,7 +8,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: "en" },
-      titleTemplate: "%s · Nordic Goods",
+      titleTemplate: "%s · Aurell Goods",
       meta: [{ name: "viewport", content: "width=device-width, initial-scale=1" }],
       link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
     },

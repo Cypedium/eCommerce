@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ExternalIssuer } from "../src/external-issuer.ts";
 import { createMockApi } from "../src/server.ts";
 
 const JPEG_BYTES = Buffer.from("ffd8ffe000104a464946", "hex");
@@ -14,12 +15,22 @@ let imageCacheDir = "";
 let photoDownloads = 0;
 let photosOnline = true;
 
+/** Stands in for local Keycloak: any token whose iss is KEYCLOAK goes here instead of the mock's own verifier. */
+const KEYCLOAK = "http://keycloak.test/realms/shop";
+const keycloak = {
+  issuer: KEYCLOAK,
+  refreshKeys: async () => undefined,
+  verify: vi.fn(() => ({ iss: KEYCLOAK, sub: "kc-anna", aud: "shop-api", exp: 0, iat: 0, azp: "storefront-web", scope: "", roles: ["customer" as const] })),
+} satisfies ExternalIssuer;
+const keycloakToken = `e30.${Buffer.from(JSON.stringify({ iss: KEYCLOAK })).toString("base64url")}.sig`;
+
 beforeAll(async () => {
   imageCacheDir = mkdtempSync(join(tmpdir(), "mock-api-images-"));
   api = createMockApi({
     publicUrl: "http://localhost:0",
     allowedOrigins: [],
     imageCacheDir,
+    externalIssuer: keycloak,
     fetchImage: async () => {
       photoDownloads += 1;
       if (!photosOnline) throw new Error("offline");
@@ -64,6 +75,19 @@ const signIn = async (sub: string): Promise<string> => {
 };
 
 describe("mock api auth", () => {
+  it("hands tokens from the trusted identity provider to its verifier", async () => {
+    const response = await fetch(`${baseUrl}/v1/cart`, { headers: { authorization: `Bearer ${keycloakToken}` } });
+    expect(response.status).toBe(200);
+    expect(keycloak.verify).toHaveBeenCalledWith(keycloakToken);
+  });
+
+  it("still checks its own tokens itself", async () => {
+    keycloak.verify.mockClear();
+    const response = await fetch(`${baseUrl}/v1/cart`, { headers: { authorization: "Bearer e30.e30.forged" } });
+    expect(response.status).toBe(401);
+    expect(keycloak.verify).not.toHaveBeenCalled();
+  });
+
   it("returns 401 without a token", async () => {
     const response = await fetch(`${baseUrl}/v1/cart`);
     expect(response.status).toBe(401);

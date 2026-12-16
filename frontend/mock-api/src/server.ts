@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatMoney, ORDER_STATUSES, type ImageCredit, type OrderStatus, type ProductImage, type ProductInput, type Role } from "@shop/shared";
+import { peekIssuer, type ExternalIssuer } from "./external-issuer.ts";
 import { createOidc, isLocalUrl, type TokenClaims } from "./oidc.ts";
 import { badRequest, notFound, ProblemError } from "./problem.ts";
 import { createStore } from "./store.ts";
@@ -14,6 +15,8 @@ export interface MockApiOptions {
   imageCacheDir?: string;
   /** Downloads a photo. Replaced in tests so they never touch the network. */
   fetchImage?: (url: string) => Promise<Buffer>;
+  /** A real identity provider (local Keycloak) whose access tokens the API also accepts. */
+  externalIssuer?: ExternalIssuer;
 }
 
 const DEFAULT_IMAGE_CACHE = fileURLToPath(new URL("../.cache/images/", import.meta.url));
@@ -190,7 +193,9 @@ export const createMockApi = (options: MockApiOptions) => {
   const authenticate = (req: IncomingMessage): TokenClaims => {
     const header = req.headers.authorization ?? "";
     if (!header.startsWith("Bearer ")) throw new ProblemError(401, "Unauthorized", "Bearer token required");
-    return oidc.verify(header.slice("Bearer ".length));
+    const token = header.slice("Bearer ".length);
+    const external = options.externalIssuer;
+    return external && peekIssuer(token) === external.issuer ? external.verify(token) : oidc.verify(token);
   };
 
   const requireRole = (claims: TokenClaims, ...roles: Role[]): void => {

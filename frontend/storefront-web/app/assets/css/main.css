@@ -320,7 +320,7 @@ h1 {
   color: var(--sale);
 }
 
-/* Photos come in many shapes: show them all as the same crop, portrait 3:4 on cards, 4:3 on the product page. */
+/* Photos come in many shapes: show them all as the same crop, portrait 5:6 on cards, 4:3 on the product page. */
 .product-card img,
 .product-image {
   width: 100%;
@@ -330,7 +330,7 @@ h1 {
 }
 
 .product-card img {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 5 / 6;
 }
 
 .product-card-title {

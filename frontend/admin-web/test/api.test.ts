@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../src/config";
-import { createApi } from "../src/services/api";
+import { createApi, useApi } from "../src/services/api";
 import { ApiError, createHttp, errorMessage } from "../src/services/http";
 
 const config = parseConfig({
@@ -98,5 +98,39 @@ describe("admin api", () => {
     const fetchMock = vi.fn(async () => json({ errors: [{ message: "Requires admin", extensions: { status: 403 } }] }));
     const error = await createApi(config, createHttp(() => "t", fetchMock)).catalog.categories().catch((failure: unknown) => failure);
     expect((error as ApiError).status).toBe(403);
+  });
+
+  it("reads one order and the catalog with the right operations", async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (!String(input).endsWith("/graphql")) return json({ id: "o 1" });
+      const { operationName } = JSON.parse(init!.body as string) as { operationName: string };
+      if (operationName === "Products") return json({ data: { products: [{ id: "p1" }] } });
+      if (operationName === "ProductsByIds") return json({ data: { productsByIds: [] } });
+      return json({ data: { createProduct: { id: "p2" } } });
+    });
+    const api = createApi(config, createHttp(() => "t", fetchMock));
+    await api.orders.get("o 1");
+    expect(callOf(fetchMock)[0]).toBe("https://apim.test/v1/admin/orders/o%201");
+    expect(await api.catalog.products()).toEqual([{ id: "p1" }]);
+    expect(JSON.parse(callOf(fetchMock, 1)[1].body as string).variables).toEqual({ first: 200 });
+    expect(await api.catalog.product("missing")).toBeNull();
+    expect(await api.catalog.create({} as never)).toEqual({ id: "p2" });
+  });
+
+  it("lists, claims and packs pick jobs", async () => {
+    const fetchMock = vi.fn(async () => json([]));
+    const api = createApi(config, createHttp(() => "t", fetchMock));
+    await api.pickJobs.list();
+    await api.pickJobs.claim("job/1");
+    await api.pickJobs.packed("job/1");
+    expect(fetchMock.mock.calls.map((call) => [(call as unknown as [string, RequestInit])[0], (call as unknown as [string, RequestInit])[1]?.method ?? "GET"])).toEqual([
+      ["https://apim.test/v1/pick-jobs", "GET"],
+      ["https://apim.test/v1/pick-jobs/job%2F1/claim", "POST"],
+      ["https://apim.test/v1/pick-jobs/job%2F1/packed", "POST"],
+    ]);
+  });
+
+  it("fails clearly when a component asks for the API without a provider", () => {
+    expect(() => useApi()).toThrow(/not provided/);
   });
 });

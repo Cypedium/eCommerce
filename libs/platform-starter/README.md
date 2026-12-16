@@ -1,6 +1,6 @@
 # platform-starter
 
-Shared Spring Boot auto-configuration for every Java service. Add the dependency and a service gets the security and error-handling rules from [CLAUDE.md](../../CLAUDE.md) §7–8 without copying code.
+Shared Spring Boot auto-configuration for every Java service. Add the dependency and a service gets the security, error-handling and reliability rules from [CLAUDE.md](../../CLAUDE.md) §6–8 without copying code. Decisions: [ADR 0002](../../docs/adr/0002-outbox-events-and-health-probes.md).
 
 ```xml
 <dependency>
@@ -20,6 +20,10 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Sessions | Stateless: no session, no cookie, CSRF off (bearer tokens only). |
 | 401 / 403 | RFC 7807 `application/problem+json`, with a `WWW-Authenticate: Bearer` challenge. The token is never echoed. |
 | Errors | `@RestControllerAdvice` returns problem details. Bean Validation failures give 400 with `errors: [{field, message}]` and no rejected values. `@PreAuthorize` denials give 403. Anything unexpected gives 500 with a fixed message (the exception is logged, not returned). |
+| Health probes | Actuator is included. `/actuator/health/**` needs no token only when it is served on a separate `management.server.port`. Everything else, including health on the application port, needs a token. |
+| Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
+| Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. |
+| Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. |
 
 ## Configuration
 
@@ -27,6 +31,54 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | --- | --- | --- |
 | `platform.security.issuer-uri` | — (required) | OIDC issuer, e.g. `http://localhost:8080/realms/shop`. The service fails to start without it. |
 | `platform.security.audience` | `shop-api` | Value the `aud` claim must contain. |
+| `platform.outbox.enabled` | `true` | Turn the outbox and relay off. |
+| `platform.outbox.poll-interval` | `500ms` | Pause between relay runs when the outbox is empty. |
+| `platform.outbox.batch-size` | `100` | Events per relay transaction. |
+| `platform.outbox.send-timeout` | `10s` | Wait for Kafka acknowledgements before rolling back and retrying. |
+| `platform.outbox.retention` | `7d` | Keep published rows this long. |
+| `platform.outbox.cleanup-interval` | `1h` | How often old published rows are deleted. |
+
+Recommended for every service, so Kubernetes can probe it without a token:
+
+```yaml
+management:
+  server:
+    port: 8081            # cluster-internal only; never route it through the Service/APIM
+  endpoint:
+    health:
+      probes:
+        enabled: true     # /actuator/health/liveness and /readiness
+```
+
+## Using the outbox
+
+A service adds the optional dependencies it needs:
+
+```xml
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency> <!-- or -jdbc -->
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-flyway</artifactId></dependency>
+<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
+<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+<dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId></dependency>
+```
+
+```java
+@Transactional
+public Order place(Cart cart) {
+    Order order = orders.save(Order.from(cart));
+    outbox.publish("order.placed", order.id().toString(), "OrderPlaced", OrderPlaced.of(order));
+    return order;
+}
+
+@KafkaListener(topics = "order.placed")
+@Transactional
+public void on(ConsumerRecord<String, String> record) {
+    idempotentConsumer.runOnce("payment-service.order-placed", EventHeaders.eventId(record.headers()),
+            () -> payments.authorize(record.key(), record.value()));
+}
+```
+
+Each Kafka record carries the aggregate ID as key, the JSON payload as value, and the headers `event-id`, `event-type` and `occurred-at`.
 
 ## Overriding
 
@@ -38,10 +90,20 @@ Every bean backs off if the service defines its own:
 
 ## Not yet included
 
-- Transactional outbox and idempotent consumers. They need a schema-migration tool and an event serialization choice first.
+- Avro payloads and a schema registry. Events are JSON until then (ADR 0002).
+- Kafka listener error handling (retries, dead-letter topics). It comes with the first consumer.
 - Client-credentials tokens for service-to-service calls and the gRPC auth interceptor. They come with inventory-service.
 - Tracing. The OpenTelemetry Java agent is attached to the container image, so no code is needed here.
 
 ## Tests
 
-`../../mvnw verify -pl libs/platform-starter` starts a real server with a test app, runs a local OIDC issuer (JDK HTTP server and JWKS), and calls it with real signed tokens: missing, malformed, wrong audience, wrong issuer, expired, unknown key, wrong role, validation and unexpected errors.
+`../../mvnw verify -pl libs/platform-starter` starts a real server with a test app, runs a local OIDC issuer (JDK HTTP server and JWKS), and calls it with real signed tokens: missing, malformed, wrong audience, wrong issuer, expired, unknown key, wrong role, validation and unexpected errors. `HealthProbeTest` checks the management-port rule.
+
+`OutboxIT` (Failsafe, needs Docker) runs Postgres 19 and Kafka 4.4 with Testcontainers. It checks:
+
+- committed events arrive with their key, headers and payload
+- rolled-back events never arrive
+- events for one key arrive in order
+- only the pod holding the lock publishes
+- an event Kafka never acknowledges stays pending and is sent later
+- cleanup, idempotent consumers, and separate migration histories

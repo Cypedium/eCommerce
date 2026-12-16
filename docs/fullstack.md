@@ -18,7 +18,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
 | Contracts | 🟡 GraphQL and OpenAPI written; gRPC and Avro still to come |
-| Java services | 🟡 Maven parent build and `platform-starter` (JWT security, problem-detail errors) ready; next: `catalog-service` |
+| Java services | 🟡 Maven parent build and `platform-starter` ready (JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers); next: `catalog-service` |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -111,7 +111,8 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | Spring Boot | 4.2.0 parent (Web, GraphQL, Kafka, AMQP, Security) | All services | ✅ build |
 | Spring gRPC | 1.1.2 (BOM) | order-service → inventory-service | ✅ build |
 | Maven | 3.9.11 via wrapper (`./mvnw`) | Build | ✅ |
-| JUnit + Testcontainers | 2.0.5 (managed by Spring Boot) | Integration tests (`*IT`) against real Kafka, RabbitMQ, Postgres, Keycloak | ✅ build |
+| JUnit + Testcontainers | 2.0.5 (managed by Spring Boot) | Integration tests (`*IT`) against real Kafka, RabbitMQ, Postgres, Keycloak | ✅ |
+| Flyway | 12.11 (managed by Spring Boot) | Schema migrations; platform tables in their own `platform` schema ([ADR 0002](adr/0002-outbox-events-and-health-probes.md)) | ✅ |
 | JaCoCo | 0.8.16 | `./mvnw verify` fails below 70% line coverage per module | ✅ build |
 
 "✅ build" means the parent `pom.xml` pins and configures it, but no service module exists yet.
@@ -157,7 +158,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 ```
 CLAUDE.md, README.md       rules and getting started
 pom.xml, mvnw, .mvn/       Maven parent build for all Java modules
-libs/platform-starter/     shared Spring Boot starter: JWT security, roles, RFC 7807 errors
+libs/platform-starter/     shared Spring Boot starter: JWT security, RFC 7807 errors, outbox, idempotent consumers
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema and OpenAPI specs (contract first)
@@ -201,7 +202,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` | `platform-starter`: 27 tests, 96% line coverage |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter`: 42 tests, 90% line coverage |
 
 ## Documents
 
@@ -213,3 +214,5 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [storefront-sign-in.md](storefront-sign-in.md) | Storefront sign-in through the BFF |
 | [admin-sign-in.md](admin-sign-in.md) | Admin sign-in in the browser |
 | [ADR 0001](adr/0001-mvp-frontend.md) | Frontend structure and tooling decisions |
+| [ADR 0002](adr/0002-outbox-events-and-health-probes.md) | Outbox storage, JSON events, health probes |
+| [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |

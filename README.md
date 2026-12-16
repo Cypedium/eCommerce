@@ -107,6 +107,7 @@ Test users for shoppers, admins and warehouse staff are defined in the Keycloak 
 | All Java unit and integration tests | `./mvnw verify` |
 | One service | `./mvnw verify -pl services/order-service` |
 | Frontend tests | `pnpm test` |
+| Frontend coverage (fails below 70% lines) | `pnpm test:coverage` |
 | Contract tests | `./mvnw verify -pl tests/contract` |
 | End-to-end (order to "Shipped") | `pnpm --dir tests/e2e test` |
 

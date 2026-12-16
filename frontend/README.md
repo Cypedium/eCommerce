@@ -49,6 +49,7 @@ The catalog has 130 products with real photos (see [mock-api](mock-api/README.md
 | Command | What it does |
 | --- | --- |
 | `pnpm test` | Vitest in every package |
+| `pnpm test:coverage` | Vitest with line coverage; fails below 70%. HTML report in each package's `coverage/` |
 | `pnpm lint` | Type-checks every package with TypeScript 7 |
 | `pnpm build` | Builds both apps |
 

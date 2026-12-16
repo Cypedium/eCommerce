@@ -151,6 +151,12 @@ class PlatformStarterTest {
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith(PROBLEM_JSON));
     }
 
+    @Test
+    void healthOnApplicationPortNeedsToken() throws Exception {
+        assertThat(get("/actuator/health", null).statusCode()).isEqualTo(401);
+        assertThat(get("/actuator/health", ISSUER.token("anna", List.of("customer"))).statusCode()).isEqualTo(200);
+    }
+
     private HttpResponse<String> get(String path, String token) throws IOException, InterruptedException {
         return send(request(path, token).GET());
     }

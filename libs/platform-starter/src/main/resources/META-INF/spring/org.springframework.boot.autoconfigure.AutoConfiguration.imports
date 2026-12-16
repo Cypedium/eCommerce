@@ -1,2 +1,4 @@
 se.aurellgoods.platform.security.PlatformSecurityAutoConfiguration
 se.aurellgoods.platform.web.PlatformWebAutoConfiguration
+se.aurellgoods.platform.messaging.PlatformPersistenceAutoConfiguration
+se.aurellgoods.platform.messaging.PlatformOutboxAutoConfiguration

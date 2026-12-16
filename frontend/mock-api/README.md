@@ -10,6 +10,8 @@ A single Node process that stands in for everything the frontends talk to, so th
 
 The mock catalog has 130 products: 60 kitchen, 30 outdoor and 40 home. Each product type in [`src/catalog-data.ts`](src/catalog-data.ts) is expanded into size or colour variants by [`src/seed.ts`](src/seed.ts). Five hand-written products keep fixed IDs and stock for the tests; for example, `enamel-mug` has 1 unit, for the last-unit race.
 
+Half of the catalog (65 products) is on sale at 5–30% off. Which products and how much are picked from a hash of the slug, so every run and every test sees the same sale. `price` is the sale price, rounded to whole kronor, and is what carts and orders charge. `compareAtPrice` is the list price, and is `null` when a product is not on sale. Admins edit the list price; the discount stays.
+
 Every product has a real, openly licensed photo (CC BY, CC0 or public domain) found through [Openverse](https://openverse.org):
 
 - [`src/data/image-picks.json`](src/data/image-picks.json) lists the chosen photos. Each was checked by eye to show the product, with no people in focus.

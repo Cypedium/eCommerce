@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { applyDiscount } from "@shop/shared";
+import { SEED_PRODUCTS } from "../src/seed.ts";
 import { createStore, SAGA_TIMEOUT_MS } from "../src/store.ts";
 import { ProblemError } from "../src/problem.ts";
 
@@ -142,5 +144,30 @@ describe("mock store saga", () => {
     store.checkout(anna, "key-0008", address, RETURN_URL);
     expect(status(() => store.setStock("prod-1004", 2))).toBe(409);
     expect(store.setStock("prod-1004", 10)).toEqual({ productId: "prod-1004", onHand: 10, reserved: 3, available: 7 });
+  });
+});
+
+describe("mock store sales", () => {
+  const firstOnSale = () => SEED_PRODUCTS.find((product) => product.discountPercent !== undefined)!;
+
+  it("sells discounted products at the sale price and keeps the list price for comparison", () => {
+    const { store } = setup();
+    const seed = firstOnSale();
+    const product = store.getProductBySlug(seed.slug)!;
+    expect(product.compareAtPrice).toEqual({ amount: seed.priceAmount, currency: "SEK" });
+    expect(product.price.amount).toBe(applyDiscount(seed.priceAmount, seed.discountPercent!));
+    expect(product.price.amount).toBeLessThan(seed.priceAmount);
+
+    const line = store.addToCart(anna.sub, seed.id, 2).lines[0]!;
+    expect(line.unitPrice).toEqual(product.price);
+    expect(line.lineTotal.amount).toBe(product.price.amount * 2);
+  });
+
+  it("shows full-price products without a comparison price", () => {
+    const { store } = setup();
+    const seed = SEED_PRODUCTS.find((product) => product.discountPercent === undefined)!;
+    const product = store.getProductBySlug(seed.slug)!;
+    expect(product.price.amount).toBe(seed.priceAmount);
+    expect(product.compareAtPrice).toBeNull();
   });
 });

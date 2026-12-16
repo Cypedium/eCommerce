@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  applyDiscount,
   multiplyMoney,
   sumMoney,
   type Cart,
@@ -33,7 +34,9 @@ interface ProductRecord {
   sku: string;
   name: string;
   description: string;
+  /** List price before any sale discount. */
   priceAmount: number;
+  discountPercent?: number;
   categorySlugs: string[];
   attributes: { name: string; value: string }[];
   images: ProductImage[];
@@ -137,6 +140,10 @@ export const createStore = (options: StoreOptions) => {
     products.set(seed.id, { ...seed, images, reserved: 0 });
   }
 
+  /** What the shopper pays: the list price less any sale discount. */
+  const salePrice = (record: ProductRecord): number =>
+    record.discountPercent ? applyDiscount(record.priceAmount, record.discountPercent) : record.priceAmount;
+
   const toProduct = (record: ProductRecord): Product => ({
     id: record.id,
     slug: record.slug,
@@ -144,7 +151,8 @@ export const createStore = (options: StoreOptions) => {
     name: record.name,
     description: record.description,
     images: record.images,
-    price: { amount: record.priceAmount, currency: CURRENCY },
+    price: { amount: salePrice(record), currency: CURRENCY },
+    compareAtPrice: record.discountPercent ? { amount: record.priceAmount, currency: CURRENCY } : null,
     attributes: record.attributes,
     categories: record.categorySlugs.flatMap((slug) => categories.get(slug) ?? []),
     stockAvailable: record.onHand - record.reserved,
@@ -189,7 +197,7 @@ export const createStore = (options: StoreOptions) => {
     const lines = [...cartFor(sub)].flatMap(([productId, quantity]) => {
       const record = products.get(productId);
       if (!record) return [];
-      const unitPrice = { amount: record.priceAmount, currency: CURRENCY };
+      const unitPrice = { amount: salePrice(record), currency: CURRENCY };
       return [
         {
           productId,

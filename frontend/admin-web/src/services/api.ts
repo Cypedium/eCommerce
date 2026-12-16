@@ -23,6 +23,7 @@ const PRODUCT_FIELDS = `
     id slug sku name description stockAvailable
     images { url alt credit { creator license licenseUrl sourceUrl } }
     price { amount currency }
+    compareAtPrice { amount currency }
     attributes { name value }
     categories { id slug name }
   }`;

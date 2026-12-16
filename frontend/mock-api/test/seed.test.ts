@@ -41,4 +41,14 @@ describe("seed catalog", () => {
     const mug = SEED_PRODUCTS.find((product) => product.slug === "enamel-mug");
     expect(mug).toMatchObject({ id: "prod-1005", onHand: 1 });
   });
+
+  it("puts a stable half of the catalog on sale at 5–30% off", () => {
+    const onSale = SEED_PRODUCTS.filter((product) => product.discountPercent !== undefined);
+    expect(onSale).toHaveLength(SEED_PRODUCTS.length / 2);
+    for (const product of onSale) {
+      expect(Number.isInteger(product.discountPercent)).toBe(true);
+      expect(product.discountPercent).toBeGreaterThanOrEqual(5);
+      expect(product.discountPercent).toBeLessThanOrEqual(30);
+    }
+  });
 });

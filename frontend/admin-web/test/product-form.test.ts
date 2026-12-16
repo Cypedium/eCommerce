@@ -33,6 +33,12 @@ describe("product form", () => {
     expect(slugify("Ullfilt, grå – 130 × 180")).toBe("ullfilt-gra-130-180");
   });
 
+  it("edits the list price of a product on sale, not the discounted price", () => {
+    const onSale = { ...product, price: { amount: 103900, currency: "SEK" }, compareAtPrice: { amount: 129900, currency: "SEK" } };
+    expect(formFromProduct(onSale).price).toBe("1299.00");
+    expect(toProductInput(formFromProduct(onSale)).priceAmount).toBe(129900);
+  });
+
   it("round-trips a product through the form", () => {
     const input = toProductInput(formFromProduct(product));
     expect(input).toEqual({

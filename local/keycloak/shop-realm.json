@@ -190,6 +190,28 @@
       ]
     },
     {
+      "name": "shop-api",
+      "description": "Adds the shop-api audience: the services (and the mock API) accept only tokens meant for them",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "shop-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "shop-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "name": "catalog.read",
       "description": "Read the catalog (storefront BFF calls as itself for signed-out visitors)",
       "protocol": "openid-connect",
@@ -203,7 +225,8 @@
     "basic",
     "profile",
     "email",
-    "shop-roles"
+    "shop-roles",
+    "shop-api"
   ],
   "scopeMappings": [
     {
@@ -241,7 +264,8 @@
         "basic",
         "profile",
         "email",
-        "shop-roles"
+        "shop-roles",
+        "shop-api"
       ],
       "optionalClientScopes": [
         "offline_access",
@@ -274,7 +298,8 @@
         "basic",
         "profile",
         "email",
-        "shop-roles"
+        "shop-roles",
+        "shop-api"
       ],
       "optionalClientScopes": [],
       "fullScopeAllowed": false

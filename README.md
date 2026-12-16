@@ -91,14 +91,43 @@ pnpm --filter admin-web dev        # http://localhost:5174
 ```bash
 git clone <repo-url> ecommerce-platform
 cd ecommerce-platform
-docker compose up -d        # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak
+cp .env.example .env        # then fill in every empty value (e.g. openssl rand -base64 24)
+docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak
 ./mvnw spring-boot:run -pl services/order-service   # repeat per service, or run them from your IDE
 pnpm install
 pnpm --filter storefront-web dev
 pnpm --filter admin-web dev
 ```
 
-Test users for shoppers, admins and warehouse staff are defined in the Keycloak realm export in `local/keycloak/`.
+The local stack (`docker-compose.yml`) binds every port to `127.0.0.1` only. All passwords and secrets come from `.env`, which is git-ignored:
+
+| Service | Address | Notes |
+| --- | --- | --- |
+| PostgreSQL 19 | `localhost:5432` (`POSTGRES_PORT`) | One database and login role per service: `catalog`, `orders`, `inventory`, `payments`, `fulfillment`, `notifications`, plus `keycloak`. A role can connect only to its own database. Created by `local/postgres/init-databases.sh` on the first start |
+| Redis 8 | `localhost:6379` | Password `REDIS_PASSWORD` |
+| Kafka 4.4 (KRaft) | `localhost:9092`, `kafka:29092` from containers | Auto-create is off. `local/kafka/create-topics.sh` creates the saga topics (3 partitions each) |
+| RabbitMQ 4.4 | `localhost:5672`, UI at http://localhost:15672 | User `RABBITMQ_USER` / `RABBITMQ_PASSWORD`. Services declare their own queues |
+| Keycloak 26.8 | http://localhost:8080, admin console at `/admin` | Realm `shop`, imported from `local/keycloak/shop-realm.json` |
+
+Keycloak realm `shop`:
+
+- **Test users** `anna` and `bertil` (customer), `admin` (admin) and `warehouse` (warehouse). They all use the password `KC_TEST_USER_PASSWORD`, and their emails match the mock API's users.
+- **Clients:**
+  - `storefront-web`: confidential, Authorization Code with PKCE (S256), secret `KC_STOREFRONT_CLIENT_SECRET`. Its service account can request `catalog.read` for signed-out catalog reads.
+  - `admin-web`: public, Authorization Code with PKCE.
+  - Neither client allows password grants.
+- **Roles** reach tokens as a flat `roles` claim, the same shape Entra External ID uses, so the apps read both the same way.
+- **No MFA.** Keycloak MFA has an unpatched CVE, see [CLAUDE.md](CLAUDE.md).
+
+To sign in to the storefront with Keycloak while the mock API still stands in for the services:
+
+1. In `frontend/storefront-web/.env`, set `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop`. Set `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`.
+2. Copy `frontend/mock-api/.env.example` to `frontend/mock-api/.env`. Its `MOCK_API_TRUSTED_ISSUER` makes the mock accept Keycloak's access tokens. The mock checks the RS256 signature against Keycloak's keys, the issuer, the `shop-api` audience and the expiry.
+3. Restart `pnpm dev:mock-api` and the storefront.
+
+Keycloak imports the realm only when it does not exist yet. After changing `shop-realm.json`, reset with `docker compose down -v` (this deletes all local data) and start again.
+
+If another project already uses port 5432, set `POSTGRES_PORT` in `.env`, for example to `5433`.
 
 ## Running tests
 

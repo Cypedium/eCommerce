@@ -6,10 +6,10 @@
 3. Keycloak issues a JWT token.
 4. The API Gateway validates the token.
 5. An order is stored in PostgreSQL.
-6. An OrderCreated Event is published to Kafka.
+6. An `order.placed` event is published to Kafka.
 7. Multiple microservices consume the event.
-8. A billing service creates a job in RabbitMQ.
-9. Background workers process the job.
+8. When payment-service publishes `payment.captured`, fulfillment-service creates a pick job in RabbitMQ (`fulfillment.pick`).
+9. Warehouse workers process the pick job.
 10. Frequently accessed data is cached in Redis.
 11. The result is exposed through REST / GraphQL
 
@@ -25,7 +25,8 @@ flowchart TB
     %% Services
     OS[Order Service]
     IS[Inventory Service]
-    BS[Billing Service]
+    PS[payment-service]
+    FS[fulfillment-service]
     NS[Notification Service]
 
     %% Infrastructure
@@ -33,7 +34,7 @@ flowchart TB
     REDIS[(Redis)]
     KAFKA[(Kafka KRaft)]
     RMQ[(RabbitMQ)]
-    WK[Background Workers]
+    WK[Warehouse workers]
 
     %% Authentication
     USER -->|Login| KC
@@ -47,19 +48,21 @@ flowchart TB
     OS --> PG
 
     %% Event Streaming
-    OS -->|OrderCreated| KAFKA
+    OS -->|order.placed| KAFKA
 
     KAFKA --> IS
-    KAFKA --> BS
+    KAFKA -->|order.placed| PS
+    PS -->|payment.captured| KAFKA
+    KAFKA -->|payment.captured| FS
     KAFKA --> NS
 
     %% Queue Processing
-    BS -->|Billing Job| RMQ
+    FS -->|pick job: fulfillment.pick| RMQ
     RMQ --> WK
 
     %% Caching
     IS <--> REDIS
-    BS <--> REDIS
+    PS <--> REDIS
     NS <--> REDIS
 
     %% Styles
@@ -71,7 +74,7 @@ flowchart TB
 
     class KC identity;
     class GW gateway;
-    class OS,IS,BS,NS service;
+    class OS,IS,PS,FS,NS service;
     class PG,REDIS data;
     class KAFKA,RMQ messaging;
 ```

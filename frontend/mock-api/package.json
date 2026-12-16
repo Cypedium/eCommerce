@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Local stand-in for APIM, the backend services and the OIDC provider, so the frontends run before the Java services exist.",
   "scripts": {
-    "start": "node src/main.ts",
+    "start": "node --env-file-if-exists=.env src/main.ts",
     "lint": "tsc -p .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

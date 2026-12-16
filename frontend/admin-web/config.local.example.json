@@ -1,0 +1,6 @@
+{
+  "apiBaseUrl": "http://localhost:4000",
+  "catalogGraphqlUrl": "http://localhost:4000/catalog/graphql",
+  "oidcAuthority": "http://localhost:8080/realms/shop",
+  "oidcClientId": "admin-web"
+}

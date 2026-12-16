@@ -1,0 +1,210 @@
+# Full stack overview
+
+**Nordic Goods** is an online store where an order goes from checkout to "Shipped" with no manual step except the warehouse clicking "Packed". Behind the shop window are Java microservices that pass the order along with events and queues: stock is reserved, payment taken, a pick job created, a shipping label booked and the customer emailed.
+
+It is a learning and portfolio project. Every external service runs in test or sandbox mode: Klarna for payments, PostNord for shipping.
+
+Requirements: [PRD](../PRD%20E-commerce%20order%20fulfillment%20platform.md) · Rules for contributors and AI agents: [CLAUDE.md](../CLAUDE.md)
+
+## Where the project is now
+
+Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and the order reaches "Shipped" automatically, with every technology in its simplest useful form.
+
+| Part | Status |
+| --- | --- |
+| Storefront (Nuxt) | ✅ Built: catalog, search, favorites, sale prices, cart, checkout, order tracking |
+| Admin and warehouse app (Vue) | ✅ Built: orders, products, stock, pick queue, role-based pages |
+| Mock API | ✅ Stands in for APIM and all services until they exist |
+| Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
+| Sign-in | ✅ Both apps sign in with Keycloak locally |
+| Contracts | 🟡 GraphQL and OpenAPI written; gRPC and Avro still to come |
+| Java services | 🔜 Next: shared starter, then `catalog-service` |
+| CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    SHOP([Shopper])
+    STAFF([Admin / warehouse])
+
+    subgraph FE[Frontends]
+        SF[storefront-web<br/>Nuxt SSR + BFF]
+        AW[admin-web<br/>Vue SPA]
+    end
+
+    IDP[Keycloak locally<br/>Entra External ID in Azure]
+    APIM[Azure API Management<br/>mock API locally]
+
+    subgraph SVC[Spring Boot services]
+        CAT[catalog-service<br/>GraphQL]
+        ORD[order-service<br/>REST, saga]
+        INV[inventory-service<br/>gRPC]
+        PAY[payment-service<br/>Klarna test]
+        FUL[fulfillment-service<br/>pick jobs]
+        NOT[notification-service]
+        INT[integration-service]
+    end
+
+    KAFKA[(Kafka<br/>events: facts)]
+    RMQ[(RabbitMQ<br/>commands: work)]
+    PG[(PostgreSQL<br/>one DB per service)]
+    REDIS[(Redis<br/>carts, cache)]
+    AZ[Service Bus, Event Grid,<br/>Logic Apps, PostNord sandbox]
+
+    SHOP --> SF
+    STAFF --> AW
+    SF -. sign-in .-> IDP
+    AW -. sign-in .-> IDP
+    SF --> APIM
+    AW --> APIM
+    APIM --> CAT
+    APIM --> ORD
+    APIM --> PAY
+    APIM --> FUL
+    ORD -->|gRPC reserve stock| INV
+    ORD & INV & PAY & FUL --> KAFKA
+    KAFKA --> CAT & ORD & INV & PAY & FUL & INT
+    FUL --> RMQ
+    RMQ --> NOT
+    RMQ --> INT
+    INT --> AZ
+    SVC --- PG
+    ORD --- REDIS
+    CAT --- REDIS
+```
+
+- **REST** for carts, checkout, orders, admin and webhooks. **GraphQL** for catalog reads. **gRPC** only from order-service to inventory-service at checkout.
+- **Kafka carries facts** (`order.placed`, `payment.captured`, …). **RabbitMQ carries work** (pick jobs, emails, label requests).
+- Every service owns its own database and never reads another service's data.
+
+The order's path through the services: [dataflow.md](dataflow.md). Sign-in step by step: [storefront](storefront-sign-in.md) and [admin](admin-sign-in.md).
+
+## Tech stack and versions
+
+✅ in use · 🔜 planned (pinned in [CLAUDE.md](../CLAUDE.md), not in the code yet)
+
+### Frontend
+
+| Technology | Version | Used for | Status |
+| --- | --- | --- | --- |
+| Node.js | 22.22.3+, 24.15+ or 26 (local: 26.15.0) | Runtime | ✅ |
+| pnpm | 12.29.0 | Workspace and package manager | ✅ |
+| TypeScript | 7.0.2 | All frontend code | ✅ |
+| Nuxt | 4.7.1 (Nitro 2.14, h3 1.15) | Storefront: server rendering and BFF | ✅ |
+| Vue | 3.5.47 | Both apps | ✅ |
+| Vue Router | 5.7.1 | Both apps | ✅ |
+| Pinia | 4.1.0 | State in both apps | ✅ |
+| Vite | 8.4.4 | Admin app build and dev server | ✅ |
+| oidc-client-ts | 3.5.0 | Admin sign-in (Authorization Code + PKCE) | ✅ |
+| Vitest | 5.1.2 | Unit and integration tests | ✅ |
+| @vitest/coverage-v8 | 5.1.2 | Line coverage (70% minimum) | ✅ |
+| happy-dom | 21.0.4 | Browser environment for admin tests | ✅ |
+| @vue/test-utils | 2.6.0 | Component tests | ✅ |
+| Apollo Client | 4 | Not used: the storefront calls GraphQL from the server with `fetch` ([ADR 0001](adr/0001-mvp-frontend.md)) | — |
+
+### Backend
+
+| Technology | Version | Used for | Status |
+| --- | --- | --- | --- |
+| Java | 25 LTS | All services | 🔜 |
+| Spring Boot | 4.2 (Web, GraphQL, Kafka, AMQP, Security) | All services | 🔜 |
+| Spring gRPC | 1.1 | order-service → inventory-service | 🔜 |
+| Maven | wrapper (`./mvnw`) | Build | 🔜 |
+| JUnit + Testcontainers | — | Integration tests against real Kafka, RabbitMQ, Postgres, Keycloak | 🔜 |
+| JaCoCo | — | Line coverage (70% minimum) | 🔜 |
+
+### Data, messaging and identity
+
+| Technology | Version (local) | Used for | Status |
+| --- | --- | --- | --- |
+| PostgreSQL | 19.0 (18 on Azure if 19 is not offered) | One database per service | ✅ local |
+| Redis | 8.12.2 | Carts and caching | ✅ local |
+| Kafka | 4.4.0, KRaft mode (no ZooKeeper) | Order events | ✅ local |
+| RabbitMQ | 4.4.2 | Work queues with retry and dead-letter | ✅ local |
+| Keycloak | 26.8.3 | Sign-in locally and in CI | ✅ local |
+| Entra External ID | — | Sign-in in Azure | 🔜 |
+| Strimzi | 1.2 | Kafka on Kubernetes | 🔜 |
+
+"✅ local" means the container runs and is set up, but no Java service uses it yet.
+
+### Platform and operations
+
+| Technology | Version | Used for | Status |
+| --- | --- | --- | --- |
+| Docker | Engine 29.10 (local) | Containers, local stack via Docker Compose | ✅ |
+| GitHub | — | Repository, pull requests | ✅ |
+| GitHub Actions | — | CI: build, tests, lint, image scan | 🔜 |
+| Kubernetes (AKS) | 1.37 | Hosting | 🔜 |
+| Helm | 4 | Charts | 🔜 |
+| Argo CD | 3.6 | GitOps deploys | 🔜 |
+| KEDA | 2.21 | Scaling on queue length | 🔜 |
+| Azure API Management | — | Gateway, JWT check | 🔜 |
+| Azure Logic Apps (Standard), Service Bus, Event Grid | — | Carrier integration and the bridge to Azure | 🔜 |
+| OpenTelemetry Java agent, Prometheus, Grafana, Azure Monitor | — | Tracing, metrics, dashboards | 🔜 |
+
+### External services (test mode only)
+
+| Service | Used for |
+| --- | --- |
+| Klarna (test mode) | Payments |
+| PostNord (sandbox) | Shipping labels and tracking numbers |
+
+## Repository layout
+
+```
+CLAUDE.md, README.md       rules and getting started
+docker-compose.yml         local stack
+local/                     Keycloak realm, Postgres and Kafka init scripts
+libs/contracts/            GraphQL schema and OpenAPI specs (contract first)
+frontend/
+├── storefront-web/        Nuxt storefront with BFF
+├── admin-web/             Vue admin and warehouse app
+├── mock-api/              local stand-in for APIM, services and sign-in
+└── packages/shared/       shared types, money and status helpers
+docs/                      this overview, data flow, sign-in charts, ADRs
+```
+
+Still to come: `services/`, `libs/platform-starter/`, `integration/`, `deploy/`, `infra/`, `tests/`.
+
+## Run it locally
+
+| What | Address |
+| --- | --- |
+| Storefront | http://localhost:3000 |
+| Admin and warehouse app | http://localhost:5174 |
+| Mock API | http://localhost:4000 |
+| Keycloak (realm `shop`, admin console at `/admin`) | http://localhost:8080 |
+| RabbitMQ management | http://localhost:15672 |
+| PostgreSQL · Redis · Kafka | `localhost:5432` · `6379` · `9092` |
+
+```bash
+cp .env.example .env              # fill in the empty values
+docker compose up -d --wait       # Kafka, RabbitMQ, Postgres, Redis, Keycloak
+pnpm install
+pnpm dev:mock-api                 # terminal 1
+pnpm --filter storefront-web dev  # terminal 2
+pnpm --filter admin-web dev       # terminal 3
+```
+
+Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password is `KC_TEST_USER_PASSWORD` in `.env`. To use Keycloak instead of the mock's built-in sign-in, see "Run the full stack locally" in the [README](../README.md).
+
+## Quality
+
+| Check | Command | Today |
+| --- | --- | --- |
+| Tests | `pnpm test` | 189 tests in 4 packages |
+| Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
+| Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
+| Build | `pnpm build` | Both apps |
+
+## Documents
+
+| Document | About |
+| --- | --- |
+| [README](../README.md) | Getting started, services, local stack |
+| [CLAUDE.md](../CLAUDE.md) | Stack, rules, security, testing, Git workflow |
+| [dataflow.md](dataflow.md) | An order's path through the services |
+| [storefront-sign-in.md](storefront-sign-in.md) | Storefront sign-in through the BFF |
+| [admin-sign-in.md](admin-sign-in.md) | Admin sign-in in the browser |
+| [ADR 0001](adr/0001-mvp-frontend.md) | Frontend structure and tooling decisions |

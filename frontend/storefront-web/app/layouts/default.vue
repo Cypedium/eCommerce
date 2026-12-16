@@ -25,7 +25,6 @@ onMounted(async () => {
       <NuxtLink to="/" class="brand">Nordic Goods</NuxtLink>
       <nav aria-label="Main">
         <ul class="nav-list">
-          <li><NuxtLink to="/">Products</NuxtLink></li>
           <ClientOnly>
             <li v-if="session.user">
               <NuxtLink to="/orders" class="icon-link" aria-label="My orders" title="My orders">

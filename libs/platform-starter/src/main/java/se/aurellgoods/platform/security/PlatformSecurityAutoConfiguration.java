@@ -1,5 +1,6 @@
 package se.aurellgoods.platform.security;
 
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -7,9 +8,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -20,6 +24,8 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Makes a servlet service an OAuth2 resource server (CLAUDE.md §7): every request needs a valid bearer token,
  * sessions are stateless, roles and scopes are mapped to authorities, and {@code @PreAuthorize} is enabled.
+ * The only exception is the health endpoint (Kubernetes probes), and only when it is served on a separate
+ * management port ({@code management.server.port}) that is not exposed outside the cluster.
  * A service that needs a different rule (e.g. the signature-checked Klarna webhook) declares its own
  * {@link SecurityFilterChain}; the other beans still apply.
  */
@@ -27,12 +33,15 @@ import org.springframework.security.web.SecurityFilterChain;
         SecurityAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,
         UserDetailsServiceAutoConfiguration.class,
+        ManagementWebSecurityAutoConfiguration.class,
         OAuth2ResourceServerAutoConfiguration.class
 })
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @EnableConfigurationProperties(PlatformSecurityProperties.class)
 @EnableMethodSecurity
 public class PlatformSecurityAutoConfiguration {
+
+    static final String HEALTH_ENDPOINT = "health";
 
     @Bean
     @ConditionalOnMissingBean
@@ -49,8 +58,14 @@ public class PlatformSecurityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     SecurityFilterChain platformSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
-            PlatformJwtAuthenticationConverter converter) throws Exception {
-        http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+            PlatformJwtAuthenticationConverter converter, Environment environment) throws Exception {
+        boolean internalManagementPort = ManagementPortType.get(environment) == ManagementPortType.DIFFERENT;
+        http.authorizeHttpRequests(requests -> {
+                    if (internalManagementPort) {
+                        requests.requestMatchers(EndpointRequest.to(HEALTH_ENDPOINT)).permitAll();
+                    }
+                    requests.anyRequest().authenticated();
+                })
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exceptions -> exceptions

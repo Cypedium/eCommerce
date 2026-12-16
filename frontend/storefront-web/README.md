@@ -10,16 +10,21 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 
 | Route | Rendering | Notes |
 | --- | --- | --- |
-| `/` | SSR, cached 60 s (SWR) | All products. Title, meta description, canonical, `ItemList` JSON-LD |
-| `/categories/:slug` | SSR, cached 60 s | Products in one category |
+| `/` | SSR, cached 60 s (SWR) | All products. Title, meta description, canonical, `ItemList` JSON-LD. Search box filters the loaded products by name, description or article number |
+| `/categories/:slug` | SSR, cached 60 s | Products in one category, with the same search box |
 | `/products/:slug` | SSR, cached 60 s | `Product` + `Offer` JSON-LD, add to cart, photo credit |
 | `/cart` | Client | Guest or shopper cart |
 | `/checkout` | Client, signed in | Shipping address, then redirect to the Klarna (test mode) payment page |
 | `/checkout/complete` | Client, signed in | Klarna return URL, forwards to the order page |
+| `/favorites` | SSR shell, list client-side, `noindex` | Products saved with the heart on a product card |
 | `/photo-credits` | SSR, cached 1 h | Creator and license of every product photo |
 | `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed |
 
 Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.
+
+- **Header**: icons for account (sign in, or "My orders" when signed in), favorites and cart, each with a text label for screen readers. Favorites and cart show a count badge.
+- **Favorites**: the heart on each product card toggles a favorite. IDs are kept in `localStorage` (`nordic-goods:favorites`), in this browser only; there is no favorites API yet.
+- **Sale prices**: when the catalog returns `compareAtPrice`, cards and the product page show a `-N%` badge (cards) and the sale price before the struck-through old price. `price` is always what the shopper pays, so cart and checkout need no changes.
 
 ## BFF API
 

@@ -42,7 +42,10 @@ export interface Product {
   name: string;
   description: string;
   images: ProductImage[];
+  /** What the shopper pays: the sale price when the product is on sale. */
   price: Money;
+  /** Price before the sale discount; absent or null when the product is not on sale. */
+  compareAtPrice?: Money | null;
   attributes: ProductAttribute[];
   categories: Category[];
   /** Units available to sell (on hand minus reserved), from inventory via catalog-service. */

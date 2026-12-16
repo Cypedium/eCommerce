@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatMoney, type Product } from "@shop/shared";
+import type { Product } from "@shop/shared";
 import { useCartStore } from "../../stores/cart";
 import { metaDescription, productJsonLd, productUrl, stockLabel, toJsonLd } from "../../utils/catalog";
 
@@ -57,7 +57,7 @@ const addToCart = async () => {
       </figure>
       <div>
         <h1>{{ product.name }}</h1>
-        <p class="price price-large">{{ formatMoney(product.price) }}</p>
+        <PriceTag :price="product.price" :compare-at-price="product.compareAtPrice" large />
         <p class="stock" :class="{ 'stock-out': product.stockAvailable <= 0 }">{{ stockLabel(product.stockAvailable) }}</p>
         <p>{{ product.description }}</p>
 

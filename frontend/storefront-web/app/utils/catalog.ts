@@ -51,3 +51,16 @@ export const itemListJsonLd = (products: Product[], siteUrl: string) => ({
 /** Serialises structured data so catalog text cannot close the surrounding <script> tag. */
 export const toJsonLd = (value: unknown): string =>
   JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
+
+const normalize = (text: string): string =>
+  text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/** Products whose name, description or article number contain every word of the query. */
+export const searchProducts = (products: Product[], query: string): Product[] => {
+  const words = normalize(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return products;
+  return products.filter((product) => {
+    const haystack = normalize(`${product.name} ${product.description} ${product.sku}`);
+    return words.every((word) => haystack.includes(word));
+  });
+};

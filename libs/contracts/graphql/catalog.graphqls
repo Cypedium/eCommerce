@@ -22,7 +22,10 @@ type Product {
   name: String!
   description: String!
   images: [ProductImage!]!
+  "Price the shopper pays. When the product is on sale this is the discounted price."
   price: Money!
+  "Price before the sale discount; null when the product is not on sale. Optional, so older clients are unaffected."
+  compareAtPrice: Money
   attributes: [ProductAttribute!]!
   categories: [Category!]!
   "Units available to sell. Kept in sync from the inventory.stock-changed topic."

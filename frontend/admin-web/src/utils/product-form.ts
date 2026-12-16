@@ -43,7 +43,8 @@ export const formFromProduct = (product: Product): ProductForm => ({
   slug: product.slug,
   sku: product.sku,
   description: product.description,
-  price: (product.price.amount / 100).toFixed(2),
+  // Admins edit the list price; a sale discount is applied on top by catalog-service.
+  price: ((product.compareAtPrice ?? product.price).amount / 100).toFixed(2),
   categorySlugs: product.categories.map((category) => category.slug),
   imageUrl: product.images[0]?.url ?? "",
   imageAlt: product.images[0]?.alt ?? "",

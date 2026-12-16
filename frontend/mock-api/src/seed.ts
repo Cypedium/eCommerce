@@ -13,6 +13,8 @@ export interface SeedProduct {
   categorySlugs: string[];
   attributes: { name: string; value: string }[];
   onHand: number;
+  /** Sale discount in whole percent (one of DISCOUNT_STEPS); absent when the product is not on sale. */
+  discountPercent?: number;
   /** Openly licensed photo from src/data/product-images.json. */
   photo?: ManifestImage;
 }
@@ -31,6 +33,8 @@ const CATEGORY_PREFIX: Record<ProductType["category"], string> = { kitchen: "KIT
 const MIN_STOCK = 5;
 const STOCK_SPREAD = 46;
 const FIRST_GENERATED_ID = 2001;
+/** Sale discounts come in these steps only, in whole percent. */
+export const DISCOUNT_STEPS = [5, 10, 15, 20, 25] as const;
 
 /**
  * Hand-written products the tests rely on (fixed IDs, slugs and stock). `typeKey` links each to
@@ -119,11 +123,27 @@ export const slugify = (text: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-/** Stable pseudo-random stock level per product, so every run (and every test) sees the same catalog. */
-const stockFor = (slug: string): number => {
+const hashOf = (text: string): number => {
   let hash = 0;
-  for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return MIN_STOCK + (hash % STOCK_SPREAD);
+  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash;
+};
+
+/** Stable pseudo-random stock level per product, so every run (and every test) sees the same catalog. */
+const stockFor = (slug: string): number => MIN_STOCK + (hashOf(slug) % STOCK_SPREAD);
+
+/**
+ * Puts a stable pseudo-random half of the catalog on sale at 5, 10, 15, 20 or 25% off. Products are ranked by a
+ * hash of their slug, so the same products are on sale in every run and every test.
+ */
+const withSales = (products: SeedProduct[]): SeedProduct[] => {
+  const ranked = [...products].sort((a, b) => hashOf(`sale:${a.slug}`) - hashOf(`sale:${b.slug}`));
+  const onSale = new Set(ranked.slice(0, Math.floor(products.length / 2)).map((product) => product.id));
+  return products.map((product) =>
+    onSale.has(product.id)
+      ? { ...product, discountPercent: DISCOUNT_STEPS[hashOf(`off:${product.slug}`) % DISCOUNT_STEPS.length] }
+      : product,
+  );
 };
 
 const photoFor = (typeKey: string, index: number): ManifestImage | undefined => {
@@ -153,7 +173,7 @@ const buildSeedProducts = (): SeedProduct[] => {
       };
     });
   });
-  return [...fixed, ...generated];
+  return withSales([...fixed, ...generated]);
 };
 
 /** 130 products: 60 kitchen, 30 outdoor, 40 home. */

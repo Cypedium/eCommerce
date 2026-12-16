@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, multiplyMoney, sumMoney, toDecimalString } from "../src/money.ts";
+import { applyDiscount, discountPercent, formatMoney, multiplyMoney, sumMoney, toDecimalString } from "../src/money.ts";
 
 describe("money", () => {
   it("formats minor units as SEK", () => {
@@ -22,5 +22,19 @@ describe("money", () => {
 
   it("renders a schema.org decimal price", () => {
     expect(toDecimalString({ amount: 129900, currency: "SEK" })).toBe("1299.00");
+  });
+
+  it("applies a discount rounded to whole kronor", () => {
+    expect(applyDiscount(219000, 20)).toBe(175200);
+    expect(applyDiscount(14900, 7)).toBe(13900);
+    expect(applyDiscount(14900, 0)).toBe(14900);
+  });
+
+  it("works out the saving in whole percent", () => {
+    const sek = (amount: number) => ({ amount, currency: "SEK" });
+    expect(discountPercent(sek(175200), sek(219000))).toBe(20);
+    expect(discountPercent(sek(14900), null)).toBe(0);
+    expect(discountPercent(sek(14900), sek(14900))).toBe(0);
+    expect(discountPercent(sek(100), { amount: 200, currency: "EUR" })).toBe(0);
   });
 });

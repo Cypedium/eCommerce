@@ -9,6 +9,7 @@
     "dev:mock-api": "pnpm --filter @shop/mock-api start",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "test:coverage": "pnpm -r --no-bail --if-present test:coverage"
   }
 }

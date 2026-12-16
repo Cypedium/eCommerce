@@ -93,7 +93,7 @@ git clone <repo-url> ecommerce-platform
 cd ecommerce-platform
 cp .env.example .env        # then fill in every empty value (e.g. openssl rand -base64 24)
 docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak
-./mvnw spring-boot:run -pl services/order-service   # repeat per service, or run them from your IDE
+./mvnw spring-boot:run -pl services/catalog-service -Dspring-boot.run.profiles=local   # demo catalog; repeat per service, or run them from your IDE
 pnpm install
 pnpm --filter storefront-web dev
 pnpm --filter admin-web dev

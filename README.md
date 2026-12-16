@@ -119,6 +119,12 @@ Keycloak realm `shop`:
 - **Roles** reach tokens as a flat `roles` claim, the same shape Entra External ID uses, so the apps read both the same way.
 - **No MFA.** Keycloak MFA has an unpatched CVE, see [CLAUDE.md](CLAUDE.md).
 
+To sign in to the storefront with Keycloak while the mock API still stands in for the services:
+
+1. In `frontend/storefront-web/.env`, set `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop`. Set `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`.
+2. Copy `frontend/mock-api/.env.example` to `frontend/mock-api/.env`. Its `MOCK_API_TRUSTED_ISSUER` makes the mock accept Keycloak's access tokens. The mock checks the RS256 signature against Keycloak's keys, the issuer, the `shop-api` audience and the expiry.
+3. Restart `pnpm dev:mock-api` and the storefront.
+
 Keycloak imports the realm only when it does not exist yet. After changing `shop-realm.json`, reset with `docker compose down -v` (this deletes all local data) and start again.
 
 If another project already uses port 5432, set `POSTGRES_PORT` in `.env`, for example to `5433`.

@@ -1,19 +1,39 @@
 <script setup lang="ts">
 import type { Category, Product } from "@shop/shared";
+import { searchProducts } from "../utils/catalog";
 
-defineProps<{
+const props = defineProps<{
   heading: string;
   intro: string;
   products: Product[];
   categories: Category[];
   activeSlug?: string;
 }>();
+
+const query = ref("");
+const matches = computed(() => searchProducts(props.products, query.value));
+const resultNote = computed(() => {
+  if (!query.value.trim()) return "";
+  const count = matches.value.length;
+  return `${count} ${count === 1 ? "product matches" : "products match"} “${query.value.trim()}”.`;
+});
 </script>
 
 <template>
   <section>
     <h1>{{ heading }}</h1>
     <p class="lead">{{ intro }}</p>
+    <div role="search" class="catalog-search">
+      <label for="catalog-search" class="visually-hidden">Search products</label>
+      <input
+        id="catalog-search"
+        v-model="query"
+        type="search"
+        placeholder="Search products"
+        autocomplete="off"
+        enterkeyhint="search"
+      />
+    </div>
     <nav aria-label="Categories" class="category-nav">
       <NuxtLink to="/" :aria-current="activeSlug ? undefined : 'page'">All</NuxtLink>
       <NuxtLink
@@ -25,9 +45,11 @@ defineProps<{
         {{ category.name }}
       </NuxtLink>
     </nav>
+    <p class="visually-hidden" role="status" aria-live="polite">{{ resultNote }}</p>
     <p v-if="products.length === 0">No products here yet.</p>
+    <p v-else-if="matches.length === 0">No products match “{{ query.trim() }}”. Try another word.</p>
     <ul v-else class="product-grid">
-      <li v-for="product in products" :key="product.id">
+      <li v-for="product in matches" :key="product.id">
         <ProductCard :product="product" />
       </li>
     </ul>

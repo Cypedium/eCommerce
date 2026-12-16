@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { useCartStore } from "../stores/cart";
+import { useFavoritesStore } from "../stores/favorites";
 import { useSessionStore } from "../stores/session";
 
 const session = useSessionStore();
 const cart = useCartStore();
+const favorites = useFavoritesStore();
 const route = useRoute();
 
 const loginHref = computed(() => `/auth/login?returnTo=${encodeURIComponent(route.fullPath)}`);
 
 // Per-user state loads in the browser only, so server-rendered catalog pages stay cacheable.
 onMounted(async () => {
+  favorites.load();
   if (!session.loaded) await session.load().catch(() => undefined);
   if (!cart.cart) await cart.load().catch(() => undefined);
 });
@@ -25,20 +28,37 @@ onMounted(async () => {
           <li><NuxtLink to="/">Products</NuxtLink></li>
           <ClientOnly>
             <li v-if="session.user">
-              <NuxtLink to="/orders">My orders</NuxtLink>
+              <NuxtLink to="/orders" class="icon-link" aria-label="My orders" title="My orders">
+                <AppIcon name="user" />
+              </NuxtLink>
+            </li>
+            <li v-else-if="session.loaded">
+              <a :href="loginHref" class="icon-link" aria-label="Sign in" title="Sign in">
+                <AppIcon name="user" />
+              </a>
             </li>
             <li>
-              <NuxtLink to="/cart">
-                Cart <span class="count" aria-label="items in cart">{{ cart.itemCount }}</span>
+              <NuxtLink to="/favorites" class="icon-link" title="Favorites">
+                <AppIcon name="heart" />
+                <span class="visually-hidden">Favorites</span>
+                <span v-if="favorites.count > 0" class="icon-count">
+                  {{ favorites.count }}<span class="visually-hidden"> saved</span>
+                </span>
+              </NuxtLink>
+            </li>
+            <li>
+              <NuxtLink to="/cart" class="icon-link" title="Cart">
+                <AppIcon name="bag" />
+                <span class="visually-hidden">Cart</span>
+                <span v-if="cart.itemCount > 0" class="icon-count">
+                  {{ cart.itemCount }}<span class="visually-hidden"> items</span>
+                </span>
               </NuxtLink>
             </li>
             <li v-if="session.user">
               <form method="post" action="/auth/logout">
                 <button type="submit" class="link-button">Sign out</button>
               </form>
-            </li>
-            <li v-else-if="session.loaded">
-              <a :href="loginHref">Sign in</a>
             </li>
           </ClientOnly>
         </ul>

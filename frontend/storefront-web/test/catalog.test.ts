@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { itemListJsonLd, metaDescription, productJsonLd, stockLabel, toJsonLd } from "../app/utils/catalog";
+import { itemListJsonLd, metaDescription, productJsonLd, searchProducts, stockLabel, toJsonLd } from "../app/utils/catalog";
 import { errorMessage, errorStatus } from "../app/utils/errors";
 
 const product: Product = {
@@ -63,5 +63,22 @@ describe("error helpers", () => {
   it("falls back to the status message, then a generic text", () => {
     expect(errorMessage({ data: { statusMessage: "Sign in to continue" } })).toBe("Sign in to continue");
     expect(errorMessage(null)).toMatch(/Something went wrong/);
+  });
+});
+
+describe("catalog search", () => {
+  const pan = { ...product, id: "p2", name: "Cast iron pan 28 cm", description: "Holds heat.", sku: "KIT-PAN-28" };
+  const blanket = { ...product, id: "p3", name: "Ullfilt, grå", description: "Gotland wool.", sku: "HOM-BLK" };
+  const all = [product, pan, blanket];
+
+  it("returns everything for an empty query", () => {
+    expect(searchProducts(all, "   ")).toEqual(all);
+  });
+
+  it("matches every word in name, description or article number, ignoring case and accents", () => {
+    expect(searchProducts(all, "IRON pan").map((p) => p.id)).toEqual(["p2"]);
+    expect(searchProducts(all, "gra")).toEqual([blanket]);
+    expect(searchProducts(all, "hom-blk")).toEqual([blanket]);
+    expect(searchProducts(all, "mug wool")).toEqual([]);
   });
 });

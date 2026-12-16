@@ -32,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
@@ -42,7 +43,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import se.aurellgoods.platform.testapp.TestApplication;
 
 /** Outbox, relay and idempotent consumer against real Postgres and Kafka (the versions in docker-compose.yml). */
+// DirtiesContext stops the relay before Testcontainers stops Postgres and Kafka (no shutdown noise).
 @Testcontainers
+@DirtiesContext
 @SpringBootTest(classes = TestApplication.class, webEnvironment = WebEnvironment.NONE, properties = {
         "spring.autoconfigure.exclude=",
         "platform.outbox.poll-interval=100ms"

@@ -18,7 +18,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
 | Contracts | 🟡 GraphQL and OpenAPI written; gRPC and Avro still to come |
-| Java services | 🟡 Maven parent build ready (`pom.xml`, `./mvnw`); next: shared starter, then `catalog-service` |
+| Java services | 🟡 Maven parent build and `platform-starter` (JWT security, problem-detail errors) ready; next: `catalog-service` |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -157,6 +157,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 ```
 CLAUDE.md, README.md       rules and getting started
 pom.xml, mvnw, .mvn/       Maven parent build for all Java modules
+libs/platform-starter/     shared Spring Boot starter: JWT security, roles, RFC 7807 errors
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema and OpenAPI specs (contract first)
@@ -168,7 +169,7 @@ frontend/
 docs/                      this overview, data flow, sign-in charts, ADRs
 ```
 
-Still to come: `services/`, `libs/platform-starter/`, `integration/`, `deploy/`, `infra/`, `tests/`.
+Still to come: `services/`, `integration/`, `deploy/`, `infra/`, `tests/`.
 
 ## Run it locally
 
@@ -200,7 +201,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` | Parent build passes; no modules yet |
+| Java build | `./mvnw verify` | `platform-starter`: 27 tests, 96% line coverage |
 
 ## Documents
 

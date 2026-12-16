@@ -66,8 +66,15 @@ const overStock = computed(() => cart.cart?.lines.some((line) => line.quantity >
             </td>
             <td class="numeric">{{ formatMoney(line.lineTotal) }}</td>
             <td>
-              <button type="button" class="link-button" :disabled="cart.pending" @click="cart.remove(line.productId).catch(() => undefined)">
-                Remove<span class="visually-hidden"> {{ line.name }}</span>
+              <button
+                type="button"
+                class="icon-button"
+                :aria-label="`Remove ${line.name} from cart`"
+                title="Remove"
+                :disabled="cart.pending"
+                @click="cart.remove(line.productId).catch(() => undefined)"
+              >
+                <AppIcon name="trash" :size="20" />
               </button>
             </td>
           </tr>

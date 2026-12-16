@@ -32,7 +32,7 @@ describe("admin router", () => {
   it("sends admins home to the order dashboard and sets the page title", async () => {
     await signInAs(["admin"]);
     expect((await open("/")).path).toBe("/orders");
-    expect(document.title).toBe("Orders · Nordic Goods admin");
+    expect(document.title).toBe("Orders · Aurell Goods admin");
   });
 
   it("sends warehouse staff home to the pick queue", async () => {
@@ -51,7 +51,7 @@ describe("admin router", () => {
     await signInAs(["warehouse"]);
     const route = await open("/orders");
     expect(route.name).toBe("forbidden");
-    expect(document.title).toBe("No access · Nordic Goods admin");
+    expect(document.title).toBe("No access · Aurell Goods admin");
   });
 
   it("opens public pages without a role, and unknown paths as not found", async () => {

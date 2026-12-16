@@ -15,8 +15,8 @@ const category = computed(() => categories.value?.find((candidate) => candidate.
 if (!category.value) throw createError({ statusCode: 404, statusMessage: "Category not found", fatal: true });
 
 const name = category.value.name;
-const description = `${name} from Nordic Goods: ${products.value?.length ?? 0} products, shipped from Sweden.`;
-useSeoMeta({ title: name, description, ogTitle: `${name} · Nordic Goods`, ogDescription: description, ogType: "website" });
+const description = `${name} from Aurell Goods: ${products.value?.length ?? 0} products, shipped from Sweden.`;
+useSeoMeta({ title: name, description, ogTitle: `${name} · Aurell Goods`, ogDescription: description, ogType: "website" });
 useHead(() => ({
   link: [{ rel: "canonical", href: `${siteUrl}/categories/${slug}` }],
   script: [{ type: "application/ld+json", innerHTML: toJsonLd(itemListJsonLd(products.value ?? [], siteUrl)) }],

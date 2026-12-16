@@ -22,7 +22,7 @@ onMounted(async () => {
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="site-header">
     <div class="container header-inner">
-      <NuxtLink to="/" class="brand">Nordic Goods</NuxtLink>
+      <NuxtLink to="/" class="brand">Aurell Goods</NuxtLink>
       <nav aria-label="Main">
         <ul class="nav-list">
           <ClientOnly>

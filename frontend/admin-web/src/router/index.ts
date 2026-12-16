@@ -63,7 +63,7 @@ export const createAppRouter = () => {
   });
 
   router.afterEach((to) => {
-    document.title = to.meta.title ? `${to.meta.title} · Nordic Goods admin` : "Nordic Goods admin";
+    document.title = to.meta.title ? `${to.meta.title} · Aurell Goods admin` : "Aurell Goods admin";
   });
 
   return router;

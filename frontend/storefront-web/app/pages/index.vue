@@ -9,7 +9,7 @@ const [{ data: products }, { data: categories }] = await Promise.all([
 ]);
 
 const description = "Kitchen, home and outdoor goods made to last. Free shipping in Sweden with PostNord.";
-useSeoMeta({ title: "All products", description, ogTitle: "Nordic Goods", ogDescription: description, ogType: "website" });
+useSeoMeta({ title: "All products", description, ogTitle: "Aurell Goods", ogDescription: description, ogType: "website" });
 useHead(() => ({
   link: [{ rel: "canonical", href: `${siteUrl}/` }],
   script: [{ type: "application/ld+json", innerHTML: toJsonLd(itemListJsonLd(products.value ?? [], siteUrl)) }],

@@ -1,6 +1,6 @@
 {
   "realm": "shop",
-  "displayName": "Nordic Goods (local)",
+  "displayName": "Aurell Goods (local)",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

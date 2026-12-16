@@ -214,7 +214,7 @@ export const PRODUCT_TYPES: ProductType[] = [
     category: "outdoor",
     name: "Two-person tent",
     imageQuery: "camping tent",
-    description: "Freestanding tunnel tent that pitches in five minutes and handles Nordic wind.",
+    description: "Freestanding tunnel tent that pitches in five minutes and handles Aurell wind.",
     basePrice: 249900,
     attributes: [{ name: "Sleeps", value: "2" }],
     variantAttribute: "Model",

@@ -11,7 +11,7 @@ const isWarehouse = computed(() => auth.user?.roles.includes("warehouse") ?? fal
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="app-header">
     <div class="container header-inner">
-      <RouterLink to="/" class="brand">Nordic Goods <span>admin</span></RouterLink>
+      <RouterLink to="/" class="brand">Aurell Goods <span>admin</span></RouterLink>
       <nav v-if="auth.user" aria-label="Main">
         <ul class="nav-list">
           <li v-if="isAdmin"><RouterLink to="/orders">Orders</RouterLink></li>

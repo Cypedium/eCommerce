@@ -1,6 +1,6 @@
 # Full stack overview
 
-**Nordic Goods** is an online store where an order goes from checkout to "Shipped" with no manual step except the warehouse clicking "Packed". Behind the shop window are Java microservices that pass the order along with events and queues: stock is reserved, payment taken, a pick job created, a shipping label booked and the customer emailed.
+**Aurell Goods** is an online store where an order goes from checkout to "Shipped" with no manual step except the warehouse clicking "Packed". Behind the shop window are Java microservices that pass the order along with events and queues: stock is reserved, payment taken, a pick job created, a shipping label booked and the customer emailed.
 
 It is a learning and portfolio project. Every external service runs in test or sandbox mode: Klarna for payments, PostNord for shipping.
 

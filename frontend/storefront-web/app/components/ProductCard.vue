@@ -16,7 +16,7 @@ const discount = computed(() => discountPercent(props.product.price, props.produ
           :src="product.images[0].url"
           :alt="product.images[0].alt"
           width="600"
-          height="450"
+          height="800"
           loading="lazy"
         />
         <h2 class="product-card-title">{{ product.name }}</h2>

@@ -18,7 +18,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
 | Contracts | 🟡 GraphQL and OpenAPI written; gRPC and Avro still to come |
-| Java services | 🔜 Next: shared starter, then `catalog-service` |
+| Java services | 🟡 Maven parent build ready (`pom.xml`, `./mvnw`); next: shared starter, then `catalog-service` |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -107,12 +107,14 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 
 | Technology | Version | Used for | Status |
 | --- | --- | --- | --- |
-| Java | 25 LTS | All services | 🔜 |
-| Spring Boot | 4.2 (Web, GraphQL, Kafka, AMQP, Security) | All services | 🔜 |
-| Spring gRPC | 1.1 | order-service → inventory-service | 🔜 |
-| Maven | wrapper (`./mvnw`) | Build | 🔜 |
-| JUnit + Testcontainers | — | Integration tests against real Kafka, RabbitMQ, Postgres, Keycloak | 🔜 |
-| JaCoCo | — | Line coverage (70% minimum) | 🔜 |
+| Java | 25 LTS (enforced by the build) | All services | ✅ build |
+| Spring Boot | 4.2.0 parent (Web, GraphQL, Kafka, AMQP, Security) | All services | ✅ build |
+| Spring gRPC | 1.1.2 (BOM) | order-service → inventory-service | ✅ build |
+| Maven | 3.9.11 via wrapper (`./mvnw`) | Build | ✅ |
+| JUnit + Testcontainers | 2.0.5 (managed by Spring Boot) | Integration tests (`*IT`) against real Kafka, RabbitMQ, Postgres, Keycloak | ✅ build |
+| JaCoCo | 0.8.16 | `./mvnw verify` fails below 70% line coverage per module | ✅ build |
+
+"✅ build" means the parent `pom.xml` pins and configures it, but no service module exists yet.
 
 ### Data, messaging and identity
 
@@ -154,6 +156,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 
 ```
 CLAUDE.md, README.md       rules and getting started
+pom.xml, mvnw, .mvn/       Maven parent build for all Java modules
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema and OpenAPI specs (contract first)
@@ -197,6 +200,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
+| Java build | `./mvnw verify` | Parent build passes; no modules yet |
 
 ## Documents
 

@@ -20,7 +20,7 @@ import se.aurellgoods.platform.messaging.IdempotentConsumer;
 /**
  * Turns saga facts into RabbitMQ work (CLAUDE.md §6): payment.captured enqueues the pick job, fulfillment.packed the
  * label request. The work item is confirmed by RabbitMQ before the event counts as processed; if RabbitMQ is down the
- * record is retried ({@link KafkaRetryConfiguration}). Duplicate events are skipped by event-id.
+ * record is retried with backoff (platform-starter's Kafka error handler). Duplicate events are skipped by event-id.
  */
 @Slf4j
 @Component

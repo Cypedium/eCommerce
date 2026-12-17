@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -22,14 +22,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * Central error handling (CLAUDE.md §8): every error leaves the service as an RFC 7807 problem detail.
  * Spring MVC's own exceptions (404, 405, 415, {@code ResponseStatusException}, ...) are handled by the base class.
  */
+@Slf4j
 @RestControllerAdvice
 public class PlatformExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String VALIDATION_DETAIL = "The request has invalid fields.";
     static final String FORBIDDEN_DETAIL = "The token does not grant access to this resource.";
     static final String UNEXPECTED_DETAIL = "An unexpected error occurred.";
-
-    private static final Logger log = LoggerFactory.getLogger(PlatformExceptionHandler.class);
 
     /** 400 with one {@code {field, message}} entry per invalid field; rejected values are not echoed. */
     @Override

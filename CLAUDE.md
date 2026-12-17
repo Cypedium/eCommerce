@@ -14,7 +14,7 @@ Current phase: **P1 (MVP) — walking skeleton.** One signed-in shopper buys one
 
 | Layer | Choice |
 | --- | --- |
-| Backend | Java 25 LTS (not 27), Spring Boot 4.2 (Web, GraphQL, Kafka, AMQP, Security), Spring gRPC 1.1, Maven |
+| Backend | Java 25 LTS (not 27), Spring Boot 4.2 (Web, GraphQL, Kafka, AMQP, Security), Spring gRPC 1.1, Maven, Lombok (version from the Spring Boot BOM) |
 | Frontend | Nuxt 4.7 (SSR), Vue 3.5, Vite 8, Pinia 4, Vue Router 5, Apollo Client 4, TypeScript 7, pnpm |
 | Data | PostgreSQL 19 (18 if Azure Flexible Server lacks 19), one DB per service; Redis 8 for carts/caching |
 | Messaging | Kafka 4.4 (KRaft only, via Strimzi 1.2), RabbitMQ 4.4 |
@@ -105,7 +105,8 @@ All topics are keyed by `orderId`. Every service must follow these reliability r
 ## 8. Coding conventions
 
 **Java/Spring**
-- Constructor injection; no field `@Autowired`.
+- Constructor injection; no field `@Autowired`. Write it with Lombok `@RequiredArgsConstructor` on `final` fields.
+- Lombok for boilerplate only: `@Getter`, `@RequiredArgsConstructor`, `@AllArgsConstructor`, `@NoArgsConstructor(access = PROTECTED)` for JPA entities and embeddables, `@Slf4j` for loggers. `@Data`, `@Value` and `@EqualsAndHashCode` are banned in `lombok.config` (they break JPA entities). Use records for DTOs, events and views. Never `@ToString` on anything holding personal data or secrets.
 - Controllers thin; logic in services; persistence via Spring Data repositories.
 - Centralized error handling (`@RestControllerAdvice`) returning RFC 7807 problem details.
 - Validate input with Bean Validation at the edge.

@@ -42,6 +42,15 @@
     <coverage.line.minimum>0.70</coverage.line.minimum>
   </properties>
 
+  <!-- Lombok for every module: compile-time only (provided), never shipped or passed on to consumers. -->
+  <dependencies>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
   <dependencyManagement>
     <dependencies>
       <dependency>
@@ -66,6 +75,22 @@
     </pluginManagement>
 
     <plugins>
+      <!-- JDK 23+ runs annotation processors only when declared, so Lombok is registered explicitly.
+           Its version comes from the Spring Boot BOM (lombok.version). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>${lombok.version}</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>

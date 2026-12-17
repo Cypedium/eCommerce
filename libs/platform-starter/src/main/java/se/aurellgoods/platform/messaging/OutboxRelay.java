@@ -15,9 +15,9 @@ import java.util.concurrent.TimeoutException;
 
 import javax.sql.DataSource;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -34,12 +34,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * at-least-once (consumers deduplicate with {@link IdempotentConsumer}). A Postgres advisory lock lets only one pod
  * per service relay at a time, which keeps per-key order; a killed pod leaves its rows for the next one.
  */
+@Slf4j
 public class OutboxRelay implements SmartLifecycle {
 
     /** Advisory lock ID shared by all instances of one service (each service has its own database). */
     static final long LOCK_KEY = 0x6F7574626F78L; // "outbox"
-
-    private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
 
     private static final RowMapper<PendingEvent> PENDING_EVENT = (rs, row) -> new PendingEvent(
             rs.getObject("id", UUID.class), rs.getString("topic"), rs.getString("message_key"),

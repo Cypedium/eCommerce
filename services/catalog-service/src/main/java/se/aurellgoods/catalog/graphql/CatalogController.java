@@ -4,6 +4,8 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
@@ -17,13 +19,10 @@ import se.aurellgoods.catalog.product.Views.ProductView;
 
 /** libs/contracts/graphql/catalog.graphqls. Any valid token may read; mutations need the admin role. */
 @Controller
+@RequiredArgsConstructor
 public class CatalogController {
 
     private final CatalogService catalog;
-
-    public CatalogController(CatalogService catalog) {
-        this.catalog = catalog;
-    }
 
     @QueryMapping
     public List<ProductView> products(@Argument String categorySlug, @Argument Integer first) {

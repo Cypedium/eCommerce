@@ -223,6 +223,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | --- | --- |
 | [README](../README.md) | Getting started, services, local stack |
 | [CLAUDE.md](../CLAUDE.md) | Stack, rules, security, testing, Git workflow |
+| [technical-description.md](technical-description.md) | How the system works inside: components, saga, reliability, security, data, testing |
 | [dataflow.md](dataflow.md) | An order's path through the services |
 | [storefront-sign-in.md](storefront-sign-in.md) | Storefront sign-in through the BFF |
 | [admin-sign-in.md](admin-sign-in.md) | Admin sign-in in the browser |

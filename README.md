@@ -131,6 +131,8 @@ Keycloak imports the realm only when it does not exist yet. After changing `shop
 
 If another project already uses port 5432, set `POSTGRES_PORT` in `.env`, for example to `5433`.
 
+The containers restart by themselves when Docker Desktop or the machine restarts (`restart: unless-stopped`). Their data lives in named volumes and survives restarts and recreation. To stop them until you start them again, run `docker compose stop`.
+
 ## Running tests
 
 | Suite | Command |

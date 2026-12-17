@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/events/fulfillment.packed.v1.schema.json",
+  "title": "fulfillment.packed (v1)",
+  "description": "Fact: the warehouse packed the order. Producer: fulfillment-service. Consumers: integration-service (request a shipping label), order-service (status Packed). Kafka key: orderId. Header event-type = OrderPacked. Minimal v1 written ahead of fulfillment-service; it may add optional fields.",
+  "type": "object",
+  "required": ["orderId"],
+  "properties": {
+    "orderId": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": true
+}

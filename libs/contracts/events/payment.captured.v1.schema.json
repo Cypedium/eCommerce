@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/events/payment.captured.v1.schema.json",
+  "title": "payment.captured (v1)",
+  "description": "Fact: the order's payment was captured. Producer: payment-service. Consumers: inventory-service (commit the reservation: the units are sold), fulfillment-service (enqueue a pick job). Kafka key: orderId. Header event-type = PaymentCaptured. Minimal v1 written ahead of payment-service; it may add optional fields.",
+  "type": "object",
+  "required": ["orderId"],
+  "properties": {
+    "orderId": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": true
+}

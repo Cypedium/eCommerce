@@ -3,8 +3,8 @@ info:
   title: inventory-service admin API
   version: 1.0.0
   description: |
-    PROPOSED: admin stock edits (user story 6). inventory-service otherwise exposes only gRPC
-    (ReserveStock, ReleaseStock) to order-service. Needs approval before the backend implements it.
+    Admin stock edits (user story 6), approved 2026-12-16 (ADR 0001 decision 6). inventory-service otherwise
+    exposes only gRPC (ReserveStock, ReleaseStock) to order-service. Creates the stock row if the product has none.
     A change emits inventory.stock-changed, which updates catalog-service's stockAvailable.
 servers:
   - url: /v1

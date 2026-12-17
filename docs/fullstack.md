@@ -17,10 +17,11 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Mock API | ✅ Stands in for APIM and all services until they exist |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
-| Contracts | 🟡 GraphQL, OpenAPI and the first event schema (JSON Schema) written; gRPC and the saga event schemas still to come |
+| Contracts | 🟡 GraphQL, OpenAPI, the inventory gRPC service and the inventory and payment event schemas written; the remaining saga schemas come with their services |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
 | catalog-service | ✅ GraphQL catalog on Postgres, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |
-| Other Java services | 🔜 Next: inventory-service and order-service (the checkout path) |
+| inventory-service | ✅ gRPC stock reservations (all or nothing, idempotent, 15-min expiry), admin stock API, saga events via the outbox, commit or release on payment events |
+| Other Java services | 🔜 Next: order-service (carts, checkout, saga state) |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -111,7 +112,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | --- | --- | --- | --- |
 | Java | 25 LTS (enforced by the build) | All services | ✅ |
 | Spring Boot | 4.2.0 parent (Web, GraphQL, Kafka, AMQP, Security) | All services | ✅ |
-| Spring gRPC | 1.1.2 (BOM) | order-service → inventory-service | ✅ build |
+| Spring gRPC | 1.1.2 (BOM) | order-service → inventory-service | ✅ inventory-service server |
 | Maven | 3.9.11 via wrapper (`./mvnw`) | Build | ✅ |
 | Spring Boot DevTools | 4.2.0 | Fast restarts while developing catalog-service locally; not in the packaged jar | ✅ |
 | Lombok | 1.18.48 (managed by Spring Boot) | Getters, constructor injection, loggers; rules in `lombok.config` and CLAUDE.md §8 | ✅ |
@@ -164,6 +165,7 @@ CLAUDE.md, README.md       rules and getting started
 pom.xml, mvnw, .mvn/       Maven parent build for all Java modules
 libs/platform-starter/     shared Spring Boot starter: JWT security, RFC 7807 errors, outbox, idempotent consumers
 services/catalog-service/  products, categories, prices (GraphQL)
+services/inventory-service/ stock and reservations (gRPC, admin REST)
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema, OpenAPI specs, event schemas (contract first)
@@ -207,7 +209,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 42 tests, 90% lines; `catalog-service` 25 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 42 tests, 90% lines; `catalog-service` 25 tests, 94% lines; `inventory-service` 15 tests, 92% lines |
 
 ## Documents
 
@@ -220,6 +222,8 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [admin-sign-in.md](admin-sign-in.md) | Admin sign-in in the browser |
 | [ADR 0001](adr/0001-mvp-frontend.md) | Frontend structure and tooling decisions |
 | [ADR 0002](adr/0002-outbox-events-and-health-probes.md) | Outbox storage, JSON events, health probes |
+| [ADR 0003](adr/0003-inventory-reservations.md) | Reservation rules: idempotency, commit on capture, late payments, expiry |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
+| [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |
 | [Event contracts](../libs/contracts/events/README.md) | Kafka event schemas and rules |

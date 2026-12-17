@@ -1,0 +1,9 @@
+# Profile "local": also load demo stock for the 130 demo products (db/seed).
+spring:
+  devtools:
+    livereload:
+      enabled: false
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/seed

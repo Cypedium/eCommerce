@@ -1,5 +1,8 @@
 # Profile "local": also load the demo catalog (db/seed) into the local database.
 spring:
+  devtools:
+    livereload:
+      enabled: false # a GraphQL API has no browser page to reload
   flyway:
     locations:
       - classpath:db/migration

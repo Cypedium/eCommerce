@@ -1,0 +1,75 @@
+# order-service. Defaults suit the local Docker stack; override with environment variables in Kubernetes.
+spring:
+  application:
+    name: order-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/orders
+    username: orders
+    password: ${POSTGRES_SERVICE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: order-service
+      auto-offset-reset: earliest
+  grpc:
+    client:
+      channel:
+        inventory:
+          target: ${INVENTORY_GRPC_TARGET:static://localhost:9202}
+  # order-service's own client-credentials token for catalog-service and inventory-service (CLAUDE.md §7).
+  security:
+    oauth2:
+      client:
+        registration:
+          order-service:
+            provider: identity
+            client-id: ${OIDC_CLIENT_ID:order-service}
+            client-secret: ${OIDC_CLIENT_SECRET:${KC_ORDER_SERVICE_CLIENT_SECRET:}}
+            authorization-grant-type: client_credentials
+        provider:
+          identity:
+            token-uri: ${OIDC_TOKEN_URI:http://localhost:8080/realms/shop/protocol/openid-connect/token}
+
+server:
+  port: ${PORT:8103}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9103}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+platform:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
+
+order:
+  catalog-graphql-url: ${CATALOG_GRAPHQL_URL:http://localhost:8101/graphql}
+  return-url-origins: ${STOREFRONT_ORIGINS:http://localhost:3000}
+  cart-ttl: ${CART_TTL:30d}
+  saga-timeout: ${SAGA_TIMEOUT:15m}         # CLAUDE.md §6
+  timeout-interval: ${SAGA_TIMEOUT_INTERVAL:30s}
+  topics:
+    reservation-failed: inventory.reservation-failed
+    payment-captured: payment.captured
+    payment-failed: payment.failed
+    packed: fulfillment.packed
+    shipped: fulfillment.shipped

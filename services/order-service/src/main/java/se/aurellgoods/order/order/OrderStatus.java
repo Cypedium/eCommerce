@@ -1,0 +1,34 @@
+package se.aurellgoods.order.order;
+
+import java.util.Set;
+
+/** The saga's states (CLAUDE.md §6). The happy path only moves forward; failures end it before payment. */
+public enum OrderStatus {
+    PLACED,
+    STOCK_RESERVED,
+    PAYMENT_CAPTURED,
+    PACKED,
+    SHIPPED,
+    PAYMENT_FAILED,
+    CANCELLED;
+
+    /** Still waiting for payment: may fail, be cancelled or time out. */
+    public static final Set<OrderStatus> AWAITING_PAYMENT = Set.of(PLACED, STOCK_RESERVED);
+
+    public boolean isFinal() {
+        return this == SHIPPED || this == PAYMENT_FAILED || this == CANCELLED;
+    }
+
+    /** Whether the saga may move from this status to {@code next}. Stale and duplicate steps are refused. */
+    public boolean canMoveTo(OrderStatus next) {
+        return switch (next) {
+            case PLACED -> false;
+            case STOCK_RESERVED -> this == PLACED;
+            case PAYMENT_FAILED, CANCELLED -> AWAITING_PAYMENT.contains(this);
+            case PAYMENT_CAPTURED -> AWAITING_PAYMENT.contains(this);
+            case PACKED -> this == PAYMENT_CAPTURED;
+            // fulfillment.shipped may overtake fulfillment.packed: they are different topics.
+            case SHIPPED -> this == PAYMENT_CAPTURED || this == PACKED;
+        };
+    }
+}

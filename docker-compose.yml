@@ -42,6 +42,8 @@ services:
     environment:
       # Single node in KRaft mode (no ZooKeeper). HOST is for apps on this machine, DOCKER for other containers.
       KAFKA_NODE_ID: 1
+      # Store data in the kafka-data volume; the image's default (/tmp/kafka-logs) is lost when the container is recreated.
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_LISTENERS: HOST://:9092,DOCKER://:29092,CONTROLLER://:9093

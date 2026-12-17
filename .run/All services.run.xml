@@ -2,6 +2,7 @@
   <configuration default="false" name="All services" type="CompoundRunConfigurationType">
     <toRun name="catalog-service" type="Application" />
     <toRun name="inventory-service" type="Application" />
+    <toRun name="order-service" type="Application" />
     <toRun name="mock-api" type="js.build_tools.npm" />
     <toRun name="storefront-web" type="js.build_tools.npm" />
     <toRun name="admin-web" type="js.build_tools.npm" />

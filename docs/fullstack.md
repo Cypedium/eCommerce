@@ -113,6 +113,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | Spring Boot | 4.2.0 parent (Web, GraphQL, Kafka, AMQP, Security) | All services | ✅ |
 | Spring gRPC | 1.1.2 (BOM) | order-service → inventory-service | ✅ build |
 | Maven | 3.9.11 via wrapper (`./mvnw`) | Build | ✅ |
+| Spring Boot DevTools | 4.2.0 | Fast restarts while developing catalog-service locally; not in the packaged jar | ✅ |
 | Lombok | 1.18.48 (managed by Spring Boot) | Getters, constructor injection, loggers; rules in `lombok.config` and CLAUDE.md §8 | ✅ |
 | JUnit + Testcontainers | 2.0.5 (managed by Spring Boot) | Integration tests (`*IT`) against real Kafka, RabbitMQ, Postgres, Keycloak | ✅ |
 | Flyway | 12.11 (managed by Spring Boot) | Schema migrations; platform tables in their own `platform` schema ([ADR 0002](adr/0002-outbox-events-and-health-probes.md)) | ✅ |

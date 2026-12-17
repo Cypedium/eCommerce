@@ -66,6 +66,8 @@ docker compose up -d --wait                                   # repo root
 ./mvnw -pl services/catalog-service spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
+Spring Boot DevTools restarts the service in a few seconds whenever its classes change. Recompile with your IDE's build, or run `./mvnw -pl services/catalog-service compile` in another terminal. DevTools is off in tests and in the packaged jar, and is not included in it. LiveReload is disabled because there is no browser page to reload.
+
 Call it with any token from the `shop` realm, e.g. the storefront's client-credentials token. To point the storefront at it instead of the mock API, set `NUXT_CATALOG_GRAPHQL_URL=http://localhost:8101/graphql` in `frontend/storefront-web/.env` and sign in with Keycloak.
 
 ## Tests

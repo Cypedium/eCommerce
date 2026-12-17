@@ -34,7 +34,7 @@ Full requirements: [PRD: E-commerce order fulfillment platform](https://claude.a
 
 | Layer | Choice |
 | --- | --- |
-| Backend | Java 25, Spring Boot 4.2, Spring gRPC, Maven |
+| Backend | Java 25, Spring Boot 4.2, Spring gRPC, Maven, Lombok |
 | Frontend | Nuxt 4, Vue 3.5, Vite, Pinia, TypeScript 7, pnpm |
 | Data | PostgreSQL (one database per service), Redis |
 | Messaging | Kafka 4.4 (events), RabbitMQ 4.4 (work queues) |
@@ -72,6 +72,7 @@ Each service folder has its own README with its API, events and environment vari
 ### Prerequisites
 
 - JDK 25 (Maven itself is downloaded by `./mvnw`)
+- In IntelliJ IDEA, the bundled Lombok plugin and enabled annotation processing (Settings > Build > Compiler > Annotation Processors). Maven builds need nothing extra.
 - Node.js 22.22.3+, 24.15+ or 26 (current LTS), and pnpm 12
 - Docker with Docker Compose
 

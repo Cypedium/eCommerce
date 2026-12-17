@@ -19,8 +19,14 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 @Entity
 @Table(name = "product")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Product {
 
     @Id
@@ -74,9 +80,6 @@ public class Product {
     @OrderColumn(name = "position")
     private List<ProductAttribute> attributes = new ArrayList<>();
 
-    protected Product() {
-    }
-
     /** A new product: no sale discount, no stock until inventory-service reports some. */
     public Product(String id, Instant now) {
         this.id = id;
@@ -100,53 +103,5 @@ public class Product {
         this.attributes.clear();
         this.attributes.addAll(attributes);
         this.updatedAt = now;
-    }
-
-    public String getId() {
-        return id;
-    }
-
-    public String getSlug() {
-        return slug;
-    }
-
-    public String getSku() {
-        return sku;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public String getDescription() {
-        return description;
-    }
-
-    public int getListPriceAmount() {
-        return listPriceAmount;
-    }
-
-    public String getCurrency() {
-        return currency;
-    }
-
-    public Integer getDiscountPercent() {
-        return discountPercent;
-    }
-
-    public int getStockAvailable() {
-        return stockAvailable;
-    }
-
-    public Set<Category> getCategories() {
-        return categories;
-    }
-
-    public List<ProductImage> getImages() {
-        return images;
-    }
-
-    public List<ProductAttribute> getAttributes() {
-        return attributes;
     }
 }

@@ -11,6 +11,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,7 @@ import se.aurellgoods.catalog.product.Views.CategoryView;
 import se.aurellgoods.catalog.product.Views.ProductView;
 
 @Service
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class CatalogService {
 
@@ -31,12 +34,6 @@ public class CatalogService {
     private final ProductRepository products;
     private final CategoryRepository categories;
     private final Clock clock;
-
-    public CatalogService(ProductRepository products, CategoryRepository categories, Clock clock) {
-        this.products = products;
-        this.categories = categories;
-        this.clock = clock;
-    }
 
     public List<ProductView> products(String categorySlug, Integer first) {
         int size = Math.clamp(first == null ? DEFAULT_PAGE_SIZE : first, 0, MAX_PAGE_SIZE);

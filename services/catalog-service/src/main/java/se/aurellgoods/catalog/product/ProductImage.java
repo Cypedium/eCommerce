@@ -3,7 +3,15 @@ package se.aurellgoods.catalog.product;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 @Embeddable
+@Getter
+@AllArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ProductImage {
 
     private String url;
@@ -22,45 +30,8 @@ public class ProductImage {
     @Column(name = "credit_source_url")
     private String creditSourceUrl;
 
-    protected ProductImage() {
-    }
-
-    public ProductImage(String url, String alt, String creditCreator, String creditLicense, String creditLicenseUrl,
-            String creditSourceUrl) {
-        this.url = url;
-        this.alt = alt;
-        this.creditCreator = creditCreator;
-        this.creditLicense = creditLicense;
-        this.creditLicenseUrl = creditLicenseUrl;
-        this.creditSourceUrl = creditSourceUrl;
-    }
-
-    public String getUrl() {
-        return url;
-    }
-
-    public String getAlt() {
-        return alt;
-    }
-
     /** The credit is all four fields or none (contract: ImageCredit fields are non-null). */
     public boolean hasCredit() {
         return creditCreator != null && creditLicense != null && creditLicenseUrl != null && creditSourceUrl != null;
-    }
-
-    public String getCreditCreator() {
-        return creditCreator;
-    }
-
-    public String getCreditLicense() {
-        return creditLicense;
-    }
-
-    public String getCreditLicenseUrl() {
-        return creditLicenseUrl;
-    }
-
-    public String getCreditSourceUrl() {
-        return creditSourceUrl;
     }
 }

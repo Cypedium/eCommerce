@@ -27,6 +27,7 @@
   <!-- Add modules here as they are created, e.g. libs/platform-starter, services/catalog-service. -->
   <modules>
     <module>libs/platform-starter</module>
+    <module>services/catalog-service</module>
   </modules>
 
   <properties>

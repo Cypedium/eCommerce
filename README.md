@@ -100,6 +100,15 @@ pnpm --filter storefront-web dev
 pnpm --filter admin-web dev
 ```
 
+**From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
+
+- **All services** starts everything with one click: `catalog-service` and `inventory-service` with the `local` profile, then `mock-api`, `storefront-web` and `admin-web`.
+- **Before the first run:**
+  - Start the Docker stack.
+  - Run `pnpm install`.
+  - Set the project's Node interpreter to Node 26 (Settings > Languages & Frameworks > Node.js).
+- **While it runs:** the Services tool window (`Alt+8`) shows each one's log. Build with `Ctrl+F9` and DevTools restarts the changed Java service.
+
 The local stack (`docker-compose.yml`) binds every port to `127.0.0.1` only. All passwords and secrets come from `.env`, which is git-ignored:
 
 | Service | Address | Notes |

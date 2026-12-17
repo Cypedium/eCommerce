@@ -1,0 +1,70 @@
+# fulfillment-service. Defaults suit the local Docker stack; override with environment variables in Kubernetes.
+spring:
+  application:
+    name: fulfillment-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/fulfillment
+    username: fulfillment
+    password: ${POSTGRES_SERVICE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fulfillment-service
+      auto-offset-reset: earliest
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:shop}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple   # WorkPublisher waits for the broker's confirm
+    listener:
+      simple:
+        prefetch: 10
+  # fulfillment-service's own client-credentials token for order-service and catalog-service (CLAUDE.md §7).
+  security:
+    oauth2:
+      client:
+        registration:
+          fulfillment-service:
+            provider: identity
+            client-id: ${OIDC_CLIENT_ID:fulfillment-service}
+            client-secret: ${OIDC_CLIENT_SECRET:${KC_FULFILLMENT_SERVICE_CLIENT_SECRET:}}
+            authorization-grant-type: client_credentials
+        provider:
+          identity:
+            token-uri: ${OIDC_TOKEN_URI:http://localhost:8080/realms/shop/protocol/openid-connect/token}
+
+server:
+  port: ${PORT:8105}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9105}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+platform:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
+
+fulfillment:
+  order-service-url: ${ORDER_SERVICE_URL:http://localhost:8103}
+  catalog-graphql-url: ${CATALOG_GRAPHQL_URL:http://localhost:8101/graphql}
+  retry-delays: ${WORK_RETRY_DELAYS:10s,1m}  # CLAUDE.md §6: three attempts over ~70 s, then the dead-letter queue
+  carrier-simulator: false
+  topics:
+    payment-captured: payment.captured
+    packed: fulfillment.packed

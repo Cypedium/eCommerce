@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/events/inventory.reservation-failed.v1.schema.json",
+  "title": "inventory.reservation-failed (v1)",
+  "description": "Fact: an order could not be reserved, so nothing was reserved for it. Producer: inventory-service. Consumer: order-service (cancel the order). Kafka key: orderId. Header event-type = ReservationFailed.",
+  "type": "object",
+  "required": ["orderId", "reason", "shortages"],
+  "properties": {
+    "orderId": { "type": "string", "minLength": 1 },
+    "reason": { "type": "string", "enum": ["INSUFFICIENT_STOCK"], "description": "New reasons may be added; treat unknown values as a failure." },
+    "shortages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["productId", "requested", "available"],
+        "properties": {
+          "productId": { "type": "string" },
+          "requested": { "type": "integer", "minimum": 1 },
+          "available": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}

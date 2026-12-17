@@ -16,5 +16,9 @@ Rules (CLAUDE.md §5):
 | Topic | Schema | Producer | Consumers |
 | --- | --- | --- | --- |
 | `inventory.stock-changed` | [v1](inventory.stock-changed.v1.schema.json) | inventory-service | catalog-service |
+| `inventory.stock-reserved` | [v1](inventory.stock-reserved.v1.schema.json) | inventory-service | payment-service |
+| `inventory.reservation-failed` | [v1](inventory.reservation-failed.v1.schema.json) | inventory-service | order-service |
+| `payment.captured` | [v1](payment.captured.v1.schema.json) (minimal, ahead of payment-service) | payment-service | inventory-service, fulfillment-service |
+| `payment.failed` | [v1](payment.failed.v1.schema.json) (minimal, ahead of payment-service) | payment-service | inventory-service, order-service |
 
 The saga topics in CLAUDE.md §6 get their schemas as each producing service is built.

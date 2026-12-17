@@ -1,0 +1,61 @@
+// inventory-service gRPC API (v1). Called only by order-service on the checkout path (CLAUDE.md §5).
+// Every call needs a client-credentials JWT with scope "inventory.reserve" in the "authorization" metadata
+// ("Bearer <token>"). Missing/invalid token -> UNAUTHENTICATED, wrong scope -> PERMISSION_DENIED,
+// malformed request -> INVALID_ARGUMENT.
+// Compatibility: add fields with new numbers only; never renumber, retype or remove a field.
+syntax = "proto3";
+
+package aurellgoods.inventory.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "se.aurellgoods.contracts.inventory.v1";
+option java_outer_classname = "InventoryProto";
+
+service InventoryService {
+  // Reserves every line or none. Idempotent by order_id: repeating a call returns the first result,
+  // whether it reserved or failed. A reservation expires after 15 minutes unless payment is captured.
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+
+  // Releases the order's active reservation. Idempotent: released = false if there is nothing to release
+  // (unknown order, already released or expired, or already committed by a captured payment).
+  rpc ReleaseStock(ReleaseStockRequest) returns (ReleaseStockResponse);
+}
+
+message StockLine {
+  string product_id = 1;  // catalog product ID, e.g. "prod-1001"
+  int32 quantity = 2;     // 1..999
+}
+
+message ReserveStockRequest {
+  string order_id = 1;              // 1..64 characters
+  repeated StockLine lines = 2;     // 1..100 lines; repeated product IDs are added together
+}
+
+message ReserveStockResponse {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    RESERVED = 1;
+    INSUFFICIENT_STOCK = 2;
+  }
+  Result result = 1;
+  string reservation_id = 2;                    // set when RESERVED
+  google.protobuf.Timestamp expires_at = 3;     // set when RESERVED
+  repeated Shortage shortages = 4;              // set when INSUFFICIENT_STOCK
+}
+
+message Shortage {
+  string product_id = 1;
+  int32 requested = 2;
+  int32 available = 3;    // 0 for a product inventory-service does not stock
+}
+
+message ReleaseStockRequest {
+  string order_id = 1;
+  string reason = 2;      // free text for the audit log, e.g. "checkout abandoned"; max 200 characters
+}
+
+message ReleaseStockResponse {
+  bool released = 1;
+}

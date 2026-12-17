@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/events/payment.failed.v1.schema.json",
+  "title": "payment.failed (v1)",
+  "description": "Fact: the order's payment failed and will not be retried. Producer: payment-service. Consumers: inventory-service (release the reservation, the saga's compensation), order-service (show Payment failed). Kafka key: orderId. Header event-type = PaymentFailed. Minimal v1 written ahead of payment-service; it may add optional fields.",
+  "type": "object",
+  "required": ["orderId"],
+  "properties": {
+    "orderId": { "type": "string", "minLength": 1 },
+    "reason": { "type": "string", "description": "Provider's reason code, for logs only. Never contains card data." }
+  },
+  "additionalProperties": true
+}

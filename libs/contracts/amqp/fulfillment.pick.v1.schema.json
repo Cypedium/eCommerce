@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/amqp/fulfillment.pick.v1.schema.json",
+  "title": "fulfillment.pick (v1)",
+  "description": "Command: create the pick job for a paid order. Producer: fulfillment-service (on payment.captured). Consumer: fulfillment-service, which reads the order from order-service and the SKUs from catalog-service. message-id = orderId.",
+  "type": "object",
+  "required": ["orderId"],
+  "properties": {
+    "orderId": { "type": "string", "format": "uuid" }
+  },
+  "additionalProperties": true
+}

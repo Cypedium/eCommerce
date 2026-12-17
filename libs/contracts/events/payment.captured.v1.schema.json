@@ -2,11 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aurellgoods.se/contracts/events/payment.captured.v1.schema.json",
   "title": "payment.captured (v1)",
-  "description": "Fact: the order's payment was captured. Producer: payment-service. Consumers: inventory-service (commit the reservation: the units are sold), order-service (status Payment captured), fulfillment-service (enqueue a pick job). Kafka key: orderId. Header event-type = PaymentCaptured. Minimal v1 written ahead of payment-service; it may add optional fields.",
+  "description": "Fact: the order's payment was captured. Producer: payment-service. Consumers: inventory-service (commit the reservation: the units are sold), order-service (status Payment captured), fulfillment-service (enqueue a pick job). Kafka key: orderId. Header event-type = PaymentCaptured. Only orderId is required; consumers must not require the other fields.",
   "type": "object",
   "required": ["orderId"],
   "properties": {
-    "orderId": { "type": "string", "minLength": 1 }
+    "orderId": { "type": "string", "minLength": 1 },
+    "paymentId": { "type": "string", "format": "uuid" },
+    "amount": {
+      "type": "object",
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "integer", "minimum": 0, "description": "Minor units (öre for SEK)." },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      },
+      "additionalProperties": true
+    },
+    "capturedAt": { "type": "string", "format": "date-time" }
   },
   "additionalProperties": true
 }

@@ -19,8 +19,8 @@ Rules (CLAUDE.md §5):
 | `inventory.stock-changed` | [v1](inventory.stock-changed.v1.schema.json) | inventory-service | catalog-service |
 | `inventory.stock-reserved` | [v1](inventory.stock-reserved.v1.schema.json) | inventory-service | payment-service |
 | `inventory.reservation-failed` | [v1](inventory.reservation-failed.v1.schema.json) | inventory-service | order-service |
-| `payment.captured` | [v1](payment.captured.v1.schema.json) (minimal, ahead of payment-service) | payment-service | inventory-service, order-service, fulfillment-service |
-| `payment.failed` | [v1](payment.failed.v1.schema.json) (minimal, ahead of payment-service) | payment-service | inventory-service, order-service |
+| `payment.captured` | [v1](payment.captured.v1.schema.json) | payment-service | inventory-service, order-service, fulfillment-service |
+| `payment.failed` | [v1](payment.failed.v1.schema.json) | payment-service | inventory-service, order-service |
 | `fulfillment.packed` | [v1](fulfillment.packed.v1.schema.json) (minimal, ahead of fulfillment-service) | fulfillment-service | order-service, integration-service |
 | `fulfillment.shipped` | [v1](fulfillment.shipped.v1.schema.json) (minimal, ahead of fulfillment-service) | fulfillment-service | order-service, notification-service |
 

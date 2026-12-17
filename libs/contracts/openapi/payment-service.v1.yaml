@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: payment-service
+  version: 1.0.0
+  description: |
+    Payments through Klarna in test mode (PAY-1). payment-service creates the payment when it consumes order.placed,
+    so the shopper's payment page link appears shortly after checkout: the storefront polls GET /payments/{orderId}
+    until nextAction is present, then redirects (ADR 0005). Card data never reaches our services (PCI DSS SAQ A).
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /payments/{orderId}:
+    get:
+      summary: The payment of one of the caller's orders
+      description: 404 until payment-service has consumed order.placed (usually well under a second), and for other shoppers' orders.
+      x-roles: [customer]
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Payment, content: { application/json: { schema: { $ref: "#/components/schemas/Payment" } } } }
+        "401": { $ref: "./common.v1.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+  /webhooks/klarna/{paymentId}:
+    post:
+      summary: Klarna Hosted Payment Page status callback
+      description: |
+        The only endpoint without a token (CLAUDE.md §7). Klarna does not sign these callbacks, so the body is ignored:
+        the per-payment token in the URL must match, and payment-service then reads the session's real status from
+        Klarna with its own credentials.
+      security: []
+      parameters:
+        - { name: paymentId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: token, in: query, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        "204": { description: Received }
+        "404": { description: Unknown payment or wrong token }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    PaymentStatus:
+      type: string
+      description: |
+        PENDING: the payment page is being prepared. AWAITING_SHOPPER: nextAction holds the payment page.
+        AUTHORIZED: the shopper approved; capture follows once stock is reserved. CAPTURED and FAILED are final.
+      enum: [PENDING, AWAITING_SHOPPER, AUTHORIZED, CAPTURED, FAILED]
+    Payment:
+      type: object
+      required: [orderId, status, amount]
+      properties:
+        orderId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/PaymentStatus" }
+        amount: { $ref: "./common.v1.yaml#/components/schemas/Money" }
+        failureReason: { type: string }
+        nextAction:
+          type: object
+          required: [type, url]
+          properties:
+            type: { type: string, enum: [redirect] }
+            url: { type: string, format: uri }

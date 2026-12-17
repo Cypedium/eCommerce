@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/amqp/label.result.v1.schema.json",
+  "title": "label.result (v1)",
+  "description": "Reply to label.request: the carrier booked the label. Producer: integration-service; locally the carrier simulator. Consumer: fulfillment-service, which stores it and publishes fulfillment.shipped. message-id = orderId. A label that cannot be booked stays in label.request.dlq instead.",
+  "type": "object",
+  "required": ["orderId", "carrier", "trackingNumber"],
+  "properties": {
+    "orderId": { "type": "string", "format": "uuid" },
+    "carrier": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "trackingNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "trackingUrl": { "type": "string", "format": "uri", "description": "https only; anything else is dropped." },
+    "labelUrl": { "type": "string", "format": "uri", "description": "The printable label (PDF)." }
+  },
+  "additionalProperties": true
+}

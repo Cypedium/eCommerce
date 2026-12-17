@@ -2,13 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aurellgoods.se/contracts/events/fulfillment.shipped.v1.schema.json",
   "title": "fulfillment.shipped (v1)",
-  "description": "Fact: the carrier has the parcel. Producer: fulfillment-service. Consumers: order-service (status Shipped, closes the order), notification-service (shipped email). Kafka key: orderId. Header event-type = OrderShipped. Minimal v1 written ahead of fulfillment-service; it may add optional fields.",
+  "description": "Fact: the carrier has the parcel. Producer: fulfillment-service. Consumers: order-service (status Shipped, closes the order), notification-service (shipped email). Kafka key: orderId. Header event-type = OrderShipped.",
   "type": "object",
   "required": ["orderId", "trackingNumber"],
   "properties": {
     "orderId": { "type": "string", "minLength": 1 },
     "trackingNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "trackingUrl": { "type": "string", "format": "uri", "description": "The carrier's tracking page (https)." }
+    "trackingUrl": { "type": "string", "format": "uri", "description": "The carrier's tracking page (https)." },
+    "carrier": { "type": "string", "maxLength": 40, "description": "For example PostNord." },
+    "shippedAt": { "type": "string", "format": "date-time" }
   },
   "additionalProperties": true
 }

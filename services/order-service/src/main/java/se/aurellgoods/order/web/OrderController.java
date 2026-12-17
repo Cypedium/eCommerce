@@ -50,8 +50,9 @@ public class OrderController {
         return orders.search(status, from, to);
     }
 
+    /** Also for services that act on one order, such as fulfillment-service's pick jobs (scope orders.read, ADR 0006). */
     @GetMapping("/v1/admin/orders/{orderId}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("hasRole('admin') or hasAuthority('SCOPE_orders.read')")
     public OrderView anyOrder(@PathVariable String orderId) {
         return found(parse(orderId).flatMap(orders::anyOrder));
     }

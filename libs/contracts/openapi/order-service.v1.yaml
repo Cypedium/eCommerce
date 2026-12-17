@@ -119,7 +119,9 @@ paths:
   /admin/orders/{orderId}:
     get:
       summary: Any order, with status history and failed step
+      description: Also for a service's client-credentials token with scope orders.read (fulfillment-service, ADR 0006).
       x-roles: [admin]
+      x-scopes: [orders.read]
       parameters:
         - { name: orderId, in: path, required: true, schema: { type: string } }
       responses:

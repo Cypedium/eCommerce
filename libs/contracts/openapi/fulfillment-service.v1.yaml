@@ -10,7 +10,7 @@ security:
 paths:
   /pick-jobs:
     get:
-      summary: Pick jobs that are open or claimed, oldest first
+      summary: Pick jobs that are open or claimed, oldest first (at most 200)
       x-roles: [warehouse, admin]
       responses:
         "200":
@@ -20,20 +20,24 @@ paths:
   /pick-jobs/{jobId}/claim:
     post:
       summary: Claim an open job for the caller
+      description: Claiming a job the caller already holds returns it unchanged.
       x-roles: [warehouse]
       parameters:
         - { name: jobId, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: Claimed job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
-        "409": { description: Already claimed by someone else, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+        "409": { description: Already claimed by someone else, or already packed, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
   /pick-jobs/{jobId}/packed:
     post:
       summary: Mark a claimed job packed; emits fulfillment.packed, which triggers the label request
+      description: Marking a packed job packed again returns it unchanged and emits nothing.
       x-roles: [warehouse]
       parameters:
         - { name: jobId, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: Packed job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
         "409": { description: Job not claimed by the caller, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
 components:
   securitySchemes:

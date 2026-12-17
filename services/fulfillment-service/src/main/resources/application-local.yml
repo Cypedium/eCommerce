@@ -1,0 +1,8 @@
+# Profile "local": a simulated carrier answers label requests until integration-service exists (ADR 0006).
+spring:
+  devtools:
+    livereload:
+      enabled: false
+
+fulfillment:
+  carrier-simulator: ${CARRIER_SIMULATOR:true}

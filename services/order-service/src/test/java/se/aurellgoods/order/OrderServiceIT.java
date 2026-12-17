@@ -121,6 +121,9 @@ class OrderServiceIT {
                 case "bertil" -> jwt(token, "bertil-sub", "customer", null);
                 case "admin" -> jwt(token, "admin-sub", "admin", "admin@example.com");
                 case "warehouse" -> jwt(token, "warehouse-sub", "warehouse", null);
+                case "fulfillment" -> Jwt.withTokenValue(token).header("alg", "RS256").subject("fulfillment-sa")
+                        .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(300)).claim("scope", "orders.read")
+                        .build();
                 default -> throw new BadJwtException("invalid token");
             };
         }
@@ -389,6 +392,16 @@ class OrderServiceIT {
                 .isEqualTo("bertil-sub");
         assertThat(call(HttpMethod.GET, "/v1/admin/orders/" + UUID.randomUUID(), "admin", null).getStatusCode().value())
                 .isEqualTo(404);
+    }
+
+    @Test
+    void servicesWithOrdersReadSeeSingleOrdersOnly() {
+        String annas = placeOrder("anna");
+
+        var order = body(call(HttpMethod.GET, "/v1/admin/orders/" + annas, "fulfillment", null));
+        assertThat(order.path("shippingAddress").path("fullName").asString()).isNotBlank();
+        assertThat(call(HttpMethod.GET, "/v1/admin/orders", "fulfillment", null).getStatusCode().value()).isEqualTo(403);
+        assertThat(call(HttpMethod.GET, "/v1/orders/" + annas, "fulfillment", null).getStatusCode().value()).isEqualTo(403);
     }
 
     // ---- saga ----

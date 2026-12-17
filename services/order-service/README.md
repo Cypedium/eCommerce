@@ -15,7 +15,7 @@ Contract: [libs/contracts/openapi/order-service.v1.yaml](../../libs/contracts/op
 | `POST /v1/checkout` | `customer` | Needs an `Idempotency-Key` (UUID). Returns 201 with the order; the same key returns the same order. |
 | `GET /v1/orders`, `GET /v1/orders/{orderId}` | `customer` | The caller's own orders only, newest first. Anyone else's order is a 404. |
 | `GET /v1/admin/orders?status=&from=&to=` | `admin` | All orders, newest first. `from` and `to` are calendar days in Swedish time, both inclusive. |
-| `GET /v1/admin/orders/{orderId}` | `admin` | Any order. |
+| `GET /v1/admin/orders/{orderId}` | `admin`, or a service token with scope `orders.read` | Any order. fulfillment-service reads lines and address here for pick jobs and labels ([ADR 0006](../../docs/adr/0006-fulfillment-service.md)). |
 
 Order lists stop at the newest 200; the contract has no paging yet.
 

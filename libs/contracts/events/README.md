@@ -21,7 +21,7 @@ Rules (CLAUDE.md §5):
 | `inventory.reservation-failed` | [v1](inventory.reservation-failed.v1.schema.json) | inventory-service | order-service |
 | `payment.captured` | [v1](payment.captured.v1.schema.json) | payment-service | inventory-service, order-service, fulfillment-service |
 | `payment.failed` | [v1](payment.failed.v1.schema.json) | payment-service | inventory-service, order-service |
-| `fulfillment.packed` | [v1](fulfillment.packed.v1.schema.json) (minimal, ahead of fulfillment-service) | fulfillment-service | order-service, integration-service |
-| `fulfillment.shipped` | [v1](fulfillment.shipped.v1.schema.json) (minimal, ahead of fulfillment-service) | fulfillment-service | order-service, notification-service |
+| `fulfillment.packed` | [v1](fulfillment.packed.v1.schema.json) | fulfillment-service | order-service, fulfillment-service (label request) |
+| `fulfillment.shipped` | [v1](fulfillment.shipped.v1.schema.json) | fulfillment-service | order-service, notification-service |
 
-Every saga topic in CLAUDE.md §6 now has a schema. The minimal ones grow optional fields when their producer is built.
+Every saga topic in CLAUDE.md §6 has a schema. RabbitMQ commands are in [../amqp](../amqp/README.md).

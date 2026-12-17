@@ -2,11 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aurellgoods.se/contracts/events/fulfillment.packed.v1.schema.json",
   "title": "fulfillment.packed (v1)",
-  "description": "Fact: the warehouse packed the order. Producer: fulfillment-service. Consumers: integration-service (request a shipping label), order-service (status Packed). Kafka key: orderId. Header event-type = OrderPacked. Minimal v1 written ahead of fulfillment-service; it may add optional fields.",
+  "description": "Fact: the warehouse packed the order. Producer: fulfillment-service. Consumers: order-service (status Packed), fulfillment-service itself (puts label.request on RabbitMQ; the request carries the address, which events never do). Kafka key: orderId. Header event-type = OrderPacked. Only orderId is required; consumers must not require the other fields.",
   "type": "object",
   "required": ["orderId"],
   "properties": {
-    "orderId": { "type": "string", "minLength": 1 }
+    "orderId": { "type": "string", "minLength": 1 },
+    "pickJobId": { "type": "string", "format": "uuid" },
+    "packedAt": { "type": "string", "format": "date-time" }
   },
   "additionalProperties": true
 }

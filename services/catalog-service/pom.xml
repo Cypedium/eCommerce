@@ -46,6 +46,14 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-kafka</artifactId>
     </dependency>
+    <!-- Local development only: restarts the app when classes change. Inactive in tests and when run as a packaged
+         jar, and left out of the jar by spring-boot-maven-plugin; optional so it never reaches other modules. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-devtools</artifactId>
+      <scope>runtime</scope>
+      <optional>true</optional>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>

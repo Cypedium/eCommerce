@@ -14,7 +14,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 
 | Concern | Behavior |
 | --- | --- |
-| Authentication | OAuth2 resource server. Every request needs a valid bearer token: RS256 signature from the issuer's JWKS, `iss`, `exp`/`nbf` and `aud` (must contain `shop-api`) are checked. Keys are fetched lazily on the first request, so a service can start before the IdP. |
+| Authentication | OAuth2 resource server. Every request needs a valid bearer token, except paths listed in `platform.security.public-paths`: RS256 signature from the issuer's JWKS, `iss`, `exp`/`nbf` and `aud` (must contain `shop-api`) are checked. Keys are fetched lazily on the first request, so a service can start before the IdP. |
 | Roles and scopes | The flat `roles` claim becomes `ROLE_<role>` (`@PreAuthorize("hasRole('admin')")`). `scope` (Keycloak) or `scp` (Entra) becomes `SCOPE_<scope>`. `Authentication.getName()` is the token's `sub`. |
 | Method security | `@PreAuthorize` is enabled. |
 | Sessions | Stateless: no session, no cookie, CSRF off (bearer tokens only). |
@@ -31,6 +31,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | --- | --- | --- |
 | `platform.security.issuer-uri` | — (required) | OIDC issuer, e.g. `http://localhost:8080/realms/shop`. The service fails to start without it. |
 | `platform.security.audience` | `shop-api` | Value the `aud` claim must contain. |
+| `platform.security.public-paths` | none | Ant-style paths that need no token, such as a payment provider's webhook. Each one must check its caller another way; CLAUDE.md §7 allows only the Klarna webhook. |
 | `platform.outbox.enabled` | `true` | Turn the outbox and relay off. |
 | `platform.outbox.poll-interval` | `500ms` | Pause between relay runs when the outbox is empty. |
 | `platform.outbox.batch-size` | `100` | Events per relay transaction. |

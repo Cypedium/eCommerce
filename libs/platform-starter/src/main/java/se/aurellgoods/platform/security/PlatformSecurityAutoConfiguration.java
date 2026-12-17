@@ -58,11 +58,15 @@ public class PlatformSecurityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     SecurityFilterChain platformSecurityFilterChain(HttpSecurity http, JwtDecoder jwtDecoder,
-            PlatformJwtAuthenticationConverter converter, Environment environment) throws Exception {
+            PlatformJwtAuthenticationConverter converter, PlatformSecurityProperties properties, Environment environment)
+            throws Exception {
         boolean internalManagementPort = ManagementPortType.get(environment) == ManagementPortType.DIFFERENT;
         http.authorizeHttpRequests(requests -> {
                     if (internalManagementPort) {
                         requests.requestMatchers(EndpointRequest.to(HEALTH_ENDPOINT)).permitAll();
+                    }
+                    if (!properties.publicPaths().isEmpty()) {
+                        requests.requestMatchers(properties.publicPaths().toArray(String[]::new)).permitAll();
                     }
                     requests.anyRequest().authenticated();
                 })

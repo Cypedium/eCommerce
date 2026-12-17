@@ -37,6 +37,7 @@ class PlatformStarterTest {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("platform.security.issuer-uri", ISSUER::issuer);
+        registry.add("platform.security.public-paths", () -> "/test/public/**");
     }
 
     @AfterAll
@@ -52,6 +53,14 @@ class PlatformStarterTest {
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(v -> assertThat(v).startsWith(PROBLEM_JSON));
         assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(v -> assertThat(v).startsWith("Bearer"));
         assertThat(response.body()).contains("\"status\":401", "A valid bearer token is required.");
+    }
+
+    @Test
+    void publicPathsNeedNoTokenButEverythingElseDoes() throws Exception {
+        HttpResponse<String> hook = post("/test/public/hook", null, "{}");
+        assertThat(hook.statusCode()).isEqualTo(200);
+        assertThat(hook.body()).isEqualTo("received");
+        assertThat(post("/test/items", null, "{\"name\":\"x\",\"quantity\":1}").statusCode()).isEqualTo(401);
     }
 
     @Test

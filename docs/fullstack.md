@@ -17,13 +17,14 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Mock API | ✅ Stands in for APIM and all services until they exist |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
-| Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service and every saga event schema; the fulfillment ones are minimal until that service exists |
+| Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
 | catalog-service | ✅ GraphQL catalog on Postgres, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |
 | inventory-service | ✅ gRPC stock reservations (all or nothing, idempotent, 15-min expiry), admin stock API, saga events via the outbox, commit or release on payment events |
 | order-service | ✅ Redis carts priced from the catalog, idempotent checkout with gRPC stock reservation, `order.placed` via the outbox, order history, saga state from payment and fulfillment events, 15-min payment timeout |
 | payment-service | ✅ Klarna Hosted Payment Page in test mode, opened on `order.placed`; capture once both the approval and `inventory.stock-reserved` are in; status endpoint for the storefront; local payment simulator; 15-min deadline from the order |
-| Other Java services | 🔜 Next: fulfillment-service. The storefront still has to poll the payment status after checkout. |
+| fulfillment-service | ✅ Pick jobs from `payment.captured` (order and SKUs read from order-service and catalog-service), warehouse claim and pack API, label requests and results on RabbitMQ with retry and dead-letter queues, `fulfillment.shipped`; local carrier simulator until integration-service exists |
+| Other Java services | 🔜 Next: point the frontends at the Java services, then notification-service and integration-service. The storefront still has to poll the payment status after checkout. |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -131,7 +132,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | PostgreSQL | 19.0 (18 on Azure if 19 is not offered) | One database per service | ✅ |
 | Redis | 8.12.2 | Carts and caching | ✅ order-service carts |
 | Kafka | 4.4.0, KRaft mode (no ZooKeeper) | Order and stock events | ✅ |
-| RabbitMQ | 4.4.2 | Work queues with retry and dead-letter | ✅ local |
+| RabbitMQ | 4.4.2 | Work queues with retry and dead-letter | ✅ fulfillment-service |
 | Keycloak | 26.8.3 | Sign-in locally and in CI | ✅ |
 | Entra External ID | — | Sign-in in Azure | 🔜 |
 | Strimzi | 1.2 | Kafka on Kubernetes | 🔜 |
@@ -170,6 +171,7 @@ services/catalog-service/  products, categories, prices (GraphQL)
 services/inventory-service/ stock and reservations (gRPC, admin REST)
 services/order-service/     carts, checkout, orders, saga state (REST)
 services/payment-service/   payments through Klarna test mode (REST, Klarna webhook)
+services/fulfillment-service/ pick jobs, label requests, shipments (REST, RabbitMQ)
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema, OpenAPI specs, event schemas (contract first)
@@ -213,7 +215,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 43 tests, 91% lines; `catalog-service` 25 tests, 94% lines; `inventory-service` 15 tests, 92% lines; `order-service` 17 tests, 93% lines; `payment-service` 12 tests, 92% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 43 tests, 91% lines; `catalog-service` 25 tests, 94% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
 
 ## Documents
 
@@ -229,9 +231,12 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0003](adr/0003-inventory-reservations.md) | Reservation rules: idempotency, commit on capture, late payments, expiry |
 | [ADR 0004](adr/0004-order-service-checkout.md) | Checkout: catalog over GraphQL, Redis carts, idempotency, saga timeout |
 | [ADR 0005](adr/0005-payment-service-klarna.md) | Payments: async pay link, Klarna HPP, unsigned callback check, simulator, VAT |
+| [ADR 0006](adr/0006-fulfillment-service.md) | Fulfillment: order data, Kafka to RabbitMQ, retry and dead-letter queues, label reply, carrier simulator |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |
 | [order-service](../services/order-service/README.md) | Cart, checkout and order APIs, saga, configuration |
 | [payment-service](../services/payment-service/README.md) | Payment status API, Klarna and the simulator, events, configuration |
+| [fulfillment-service](../services/fulfillment-service/README.md) | Pick job API, saga flow, work queues, carrier simulator, configuration |
+| [RabbitMQ contracts](../libs/contracts/amqp/README.md) | Work messages, retry and dead-letter topology |
 | [Event contracts](../libs/contracts/events/README.md) | Kafka event schemas and rules |

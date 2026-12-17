@@ -54,7 +54,7 @@ Most of this does not exist yet. Create folders only as the task needs them, fol
 | order-service | Carts, orders, saga state | REST | all order topics; gRPC → inventory |
 | inventory-service | Stock, reservations | gRPC (`ReserveStock`, `ReleaseStock`) | `order.*` |
 | payment-service | Payments, refunds | REST (Klarna webhook) | `inventory.stock-reserved` |
-| fulfillment-service | Pick jobs, shipments | REST (warehouse UI) | `payment.captured`, RabbitMQ `fulfillment.pick` |
+| fulfillment-service | Pick jobs, shipments | REST (warehouse UI) | `payment.captured`, `fulfillment.packed`, RabbitMQ `fulfillment.pick` and `label.result` |
 | notification-service | Templates, delivery log | none | RabbitMQ `notify.email` |
 | integration-service | Kafka → Service Bus/Event Grid bridge, label requests | none | Kafka, RabbitMQ `label.request` |
 

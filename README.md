@@ -102,7 +102,7 @@ pnpm --filter admin-web dev
 
 **From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
 
-- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service` and `payment-service` with the `local` profile, then `mock-api`, `storefront-web` and `admin-web`.
+- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service` and `fulfillment-service` with the `local` profile, then `admin-web` and `storefront-web`. Start `mock-api` on its own while the frontends still use it.
 - **Before the first run:**
   - Start the Docker stack.
   - Run `pnpm install`.
@@ -126,6 +126,7 @@ Keycloak realm `shop`:
   - `storefront-web`: confidential, Authorization Code with PKCE (S256), secret `KC_STOREFRONT_CLIENT_SECRET`. Its service account can request `catalog.read` for signed-out catalog reads.
   - `admin-web`: public, Authorization Code with PKCE.
   - `order-service`: confidential, client credentials only, secret `KC_ORDER_SERVICE_CLIENT_SECRET`. Its tokens carry `catalog.read` and `inventory.reserve`.
+  - `fulfillment-service`: confidential, client credentials only, secret `KC_FULFILLMENT_SERVICE_CLIENT_SECRET`. Its tokens carry `orders.read` and `catalog.read`.
   - No client allows password grants.
 - **Roles** reach tokens as a flat `roles` claim, the same shape Entra External ID uses, so the apps read both the same way.
 - **No MFA.** Keycloak MFA has an unpatched CVE, see [CLAUDE.md](CLAUDE.md).

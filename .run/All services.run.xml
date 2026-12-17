@@ -4,6 +4,7 @@
     <toRun name="inventory-service" type="Application" />
     <toRun name="order-service" type="Application" />
     <toRun name="payment-service" type="Application" />
+    <toRun name="fulfillment-service" type="Application" />
     <toRun name="admin-web" type="js.build_tools.npm" />
     <toRun name="storefront-web" type="js.build_tools.npm" />
     <method v="2" />

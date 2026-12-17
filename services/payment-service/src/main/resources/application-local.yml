@@ -1,0 +1,14 @@
+# Profile "local": the payment simulator unless PAYMENT_PROVIDER=klarna and Klarna Playground credentials are set.
+spring:
+  devtools:
+    livereload:
+      enabled: false
+
+platform:
+  security:
+    public-paths:
+      - /v1/webhooks/klarna/**
+      - /v1/test-payments/**
+
+payment:
+  provider: ${PAYMENT_PROVIDER:simulator}

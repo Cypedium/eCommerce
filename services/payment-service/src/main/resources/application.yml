@@ -1,0 +1,55 @@
+# payment-service. Defaults suit the local Docker stack; override with environment variables in Kubernetes.
+spring:
+  application:
+    name: payment-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/payments
+    username: payments
+    password: ${POSTGRES_SERVICE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 50
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: payment-service
+      auto-offset-reset: earliest
+
+server:
+  port: ${PORT:8104}
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9104}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+platform:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
+    # Klarna's status callback: no token, checked by its URL secret and by asking Klarna (ADR 0005).
+    public-paths: /v1/webhooks/klarna/**
+
+payment:
+  provider: ${PAYMENT_PROVIDER:klarna}
+  public-base-url: ${PAYMENT_PUBLIC_URL:http://localhost:8104}
+  timeout: ${PAYMENT_TIMEOUT:15m}        # CLAUDE.md §6
+  sweep-interval: ${PAYMENT_SWEEP_INTERVAL:10s}
+  vat-rate: 2500
+  klarna:
+    base-url: ${KLARNA_BASE_URL:https://api.playground.klarna.com}
+    username: ${KLARNA_USERNAME:}
+    password: ${KLARNA_PASSWORD:}
+  topics:
+    order-placed: order.placed
+    stock-reserved: inventory.stock-reserved

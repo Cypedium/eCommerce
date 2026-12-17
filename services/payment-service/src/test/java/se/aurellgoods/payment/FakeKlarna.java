@@ -1,0 +1,119 @@
+package se.aurellgoods.payment;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Klarna Payments, Hosted Payment Page and Order Management as their API documentation describes them, just enough for
+ * payment-service: sessions, session status, authorization, capture and cancel. Answers only the right Basic auth.
+ */
+final class FakeKlarna {
+
+    static final String USERNAME = "PK_test";
+    static final String PASSWORD = "test-password";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    record Call(String method, String path, String body, String idempotencyKey) {
+        JsonNode json() {
+            return JSON.readTree(body);
+        }
+    }
+
+    final List<Call> calls = new CopyOnWriteArrayList<>();
+    final Map<String, String> hppStatus = new ConcurrentHashMap<>();
+    final Map<String, String> statusCallbacks = new ConcurrentHashMap<>();
+    final AtomicBoolean down = new AtomicBoolean();
+    final AtomicBoolean rejectNext = new AtomicBoolean();
+    volatile String fraudStatus = "ACCEPTED";
+    private final AtomicInteger counter = new AtomicInteger();
+    private final HttpServer http;
+
+    FakeKlarna() throws IOException {
+        http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/", this::handle);
+        http.start();
+    }
+
+    String baseUrl() {
+        return "http://127.0.0.1:" + http.getAddress().getPort();
+    }
+
+    void stop() {
+        http.stop(0);
+    }
+
+    /** What the shopper does on Klarna's page. */
+    void shopper(String hppSessionId, String status) {
+        hppStatus.put(hppSessionId, status);
+    }
+
+    List<Call> calls(String method, String pathPrefix) {
+        return calls.stream().filter(c -> c.method().equals(method) && c.path().startsWith(pathPrefix)).toList();
+    }
+
+    private void handle(HttpExchange exchange) throws IOException {
+        String method = exchange.getRequestMethod();
+        String path = exchange.getRequestURI().getPath();
+        String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        String expected = "Basic " + Base64.getEncoder().encodeToString((USERNAME + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+        if (!expected.equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            respond(exchange, 401, "");
+            return;
+        }
+        calls.add(new Call(method, path, body, exchange.getRequestHeaders().getFirst("Klarna-Idempotency-Key")));
+        if (down.get()) {
+            respond(exchange, 503, "");
+            return;
+        }
+        if (rejectNext.getAndSet(false)) {
+            respond(exchange, 400, "{\"error_code\":\"BAD_VALUE\"}");
+            return;
+        }
+        int n = counter.incrementAndGet();
+        if (method.equals("POST") && path.equals("/payments/v1/sessions")) {
+            respond(exchange, 200, "{\"session_id\":\"kp-" + n + "\",\"client_token\":\"ct\"}");
+        } else if (method.equals("POST") && path.equals("/hpp/v1/sessions")) {
+            String sessionId = "hpp-" + n;
+            hppStatus.put(sessionId, "WAITING");
+            statusCallbacks.put(sessionId, JSON.readTree(body).path("merchant_urls").path("status_update").asString());
+            respond(exchange, 201, "{\"session_id\":\"" + sessionId + "\",\"redirect_url\":\"https://pay.playground.klarna.com/hpp/"
+                    + sessionId + "\"}");
+        } else if (method.equals("GET") && path.startsWith("/hpp/v1/sessions/")) {
+            String sessionId = path.substring("/hpp/v1/sessions/".length());
+            String status = hppStatus.getOrDefault(sessionId, "ERROR");
+            String token = status.equals("COMPLETED") ? ",\"authorization_token\":\"auth-" + sessionId + "\"" : "";
+            respond(exchange, 200, "{\"session_id\":\"" + sessionId + "\",\"status\":\"" + status + "\"" + token + "}");
+        } else if (method.equals("POST") && path.startsWith("/payments/v1/authorizations/")) {
+            respond(exchange, 200, "{\"order_id\":\"kl-order-" + n + "\",\"fraud_status\":\"" + fraudStatus + "\"}");
+        } else if (method.equals("POST") && path.endsWith("/captures")) {
+            respond(exchange, 201, "");
+        } else if (method.equals("POST") && path.endsWith("/cancel")) {
+            respond(exchange, 204, "");
+        } else {
+            respond(exchange, 404, "");
+        }
+    }
+
+    private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        try (OutputStream out = exchange.getResponseBody()) {
+            out.write(bytes);
+        }
+    }
+}

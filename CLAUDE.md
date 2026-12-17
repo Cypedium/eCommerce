@@ -92,7 +92,7 @@ All topics are keyed by `orderId`. Every service must follow these reliability r
 
 ## 7. Security
 
-- Every endpoint requires a valid token. No unauthenticated endpoints (except the Klarna webhook, which must verify the provider signature).
+- Every endpoint requires a valid token. No unauthenticated endpoints (except the Klarna webhook, which must verify the provider signature; Klarna's HPP callbacks are unsigned, so a per-payment URL secret plus a status fetch from Klarna stands in, [ADR 0005](docs/adr/0005-payment-service-klarna.md)).
 - Each Spring service is an OAuth2 resource server and checks scopes/roles with `@PreAuthorize`, even though APIM also validates JWTs.
 - Roles: `customer`, `admin`, `warehouse`. Missing/invalid token → 401; wrong role → 403.
 - Customers read only their own orders (`order.customerId == sub`), enforced in the service, never only in the UI.

@@ -47,6 +47,12 @@ public class TestApplication {
             return item;
         }
 
+        /** Listed in platform.security.public-paths by PlatformStarterTest. */
+        @PostMapping("/test/public/hook")
+        String hook() {
+            return "received";
+        }
+
         @GetMapping("/test/boom")
         String boom() {
             throw new IllegalStateException("database password is hunter2");

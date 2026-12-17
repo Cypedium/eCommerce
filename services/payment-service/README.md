@@ -1,0 +1,115 @@
+# payment-service
+
+Payments for orders, through Klarna in test mode. When an order is placed, payment-service opens a Klarna payment page for it. It authorizes the payment once the shopper approves, and captures it as soon as the stock is reserved too. Card data never reaches our services: the shopper pays on Klarna's Hosted Payment Page (PCI SAQ A). Built on [platform-starter](../../libs/platform-starter/README.md). Decisions: [ADR 0005](../../docs/adr/0005-payment-service-klarna.md).
+
+## REST API
+
+Contract: [libs/contracts/openapi/payment-service.v1.yaml](../../libs/contracts/openapi/payment-service.v1.yaml). Errors are RFC 7807 problem details.
+
+| Endpoint | Who | Notes |
+| --- | --- | --- |
+| `GET /v1/payments/{orderId}` | `customer` | The caller's own payment: status, amount, `failureReason`, and `nextAction` (`{type: redirect, url}`) while the shopper still has to pay. 404 until `order.placed` has been consumed, and for anyone else's order. |
+| `POST /v1/webhooks/klarna/{paymentId}?token=` | Klarna | Status callback, the only endpoint without a token. The `token` is a per-payment secret in the URL; a wrong one is a 404. The body is ignored: payment-service asks Klarna for the real status. Always 204 otherwise. |
+
+**Paying after checkout:** checkout (order-service) answers at once. The storefront then polls `GET /v1/payments/{orderId}` until `nextAction` holds the payment page, usually within a second or two, and sends the shopper there. Afterwards Klarna sends the shopper back to the order's `returnUrl`.
+
+### Statuses
+
+`PENDING` → `AWAITING_SHOPPER` → `AUTHORIZED` → `CAPTURED`, or `FAILED` from any of the first three:
+
+| Status | Meaning |
+| --- | --- |
+| `PENDING` | `order.placed` received; the Klarna session is being created. |
+| `AWAITING_SHOPPER` | The payment page is ready (`nextAction`). |
+| `AUTHORIZED` | The shopper approved and Klarna created an order. Waiting for `inventory.stock-reserved`. |
+| `CAPTURED` | Money captured; `payment.captured` published. |
+| `FAILED` | `failureReason`: `DECLINED`, `CANCELLED` (by the shopper), `EXPIRED` (not paid within 15 minutes of the order), `REJECTED` (Klarna's fraud check) or `ERROR` (Klarna refused the request). `payment.failed` is published. |
+
+Capture needs both the authorization and the stock reservation, in either order. An authorized payment never expires.
+
+## Events
+
+| Direction | Topic | Effect | Contract |
+| --- | --- | --- | --- |
+| Consumes | `order.placed` | Creates the payment and opens the Klarna session | [v1](../../libs/contracts/events/order.placed.v1.schema.json) |
+| Consumes | `inventory.stock-reserved` | Remembers that the stock is held; captures if already authorized | [v1](../../libs/contracts/events/inventory.stock-reserved.v1.schema.json) |
+| Publishes | `payment.captured` | order-service: `PAYMENT_CAPTURED`; inventory-service commits the reservation | [v1](../../libs/contracts/events/payment.captured.v1.schema.json) |
+| Publishes | `payment.failed` | order-service: `PAYMENT_FAILED`; inventory-service releases the stock | [v1](../../libs/contracts/events/payment.failed.v1.schema.json) |
+
+- Consumer group `payment-service`. Duplicates are skipped by `event-id`.
+- `order.placed` must match its contract, and its total must equal the sum of its lines. Anything else is logged without its payload and skipped.
+- Events go out through the transactional outbox. Klarna is called outside the transaction that records the event.
+
+**Sweep job:** every 10 s, payments that can still move are advanced: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. Every pod runs it; `for update skip locked` shares the work.
+
+## Providers
+
+| `PAYMENT_PROVIDER` | Used for | Needs |
+| --- | --- | --- |
+| `klarna` (default) | Kubernetes, and locally with a Klarna Playground account | `KLARNA_USERNAME`, `KLARNA_PASSWORD` (API credentials from the Playground merchant portal). Startup fails without them. |
+| `simulator` (default in the `local` profile) | Local runs without Klarna credentials | Nothing. The payment page is `GET /v1/test-payments/{sessionId}` on payment-service itself, with **Approve** and **Decline** buttons. It needs no token and exists only with this provider. Never use it outside local runs. |
+
+The Klarna adapter uses:
+
+- the Payments API (`/payments/v1/sessions`, `/authorizations/{token}/order`)
+- the Hosted Payment Page (`/hpp/v1/sessions`)
+- Order Management (`/captures` with `Klarna-Idempotency-Key`, `/cancel`)
+
+Order lines carry 25% Swedish VAT. Our order number and order ID go into `merchant_reference1` and `merchant_reference2`. Only Klarna's status code is logged, never a request or response body.
+
+## Data
+
+PostgreSQL database `payments` (Flyway, [db/migration](src/main/resources/db/migration)):
+
+- `payment`: one per order
+- `payment_line`: the order lines Klarna needs
+- `reserved_order`: orders whose stock is held
+
+The platform tables live in the `platform` schema. Payments store the shopper's `sub` but no name, email or address.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `8104` | REST port |
+| `MANAGEMENT_PORT` | `9104` | Health probes without a token. Cluster-internal only. |
+| `DB_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Database host and port |
+| `POSTGRES_SERVICE_PASSWORD` | — | Password of the `payments` role |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Kafka |
+| `OIDC_ISSUER_URI` | `http://localhost:8080/realms/shop` | Issuer of incoming tokens |
+| `PAYMENT_PROVIDER` | `klarna` (`simulator` in the `local` profile) | See [Providers](#providers) |
+| `PAYMENT_PUBLIC_URL` | `http://localhost:8104` | How the internet reaches payment-service. Klarna's status callback and the simulator page use it. |
+| `KLARNA_BASE_URL` | `https://api.playground.klarna.com` | Klarna API. Stay on the Playground. |
+| `KLARNA_USERNAME`, `KLARNA_PASSWORD` | — | Klarna API credentials. Read from the repo's `.env` locally, from Key Vault in Azure. |
+| `PAYMENT_TIMEOUT`, `PAYMENT_SWEEP_INTERVAL` | `15m`, `10s` | How long after the order the shopper may pay; how often the sweep runs |
+
+## Run locally
+
+```bash
+docker compose up -d --wait                                   # repo root
+./mvnw -pl services/payment-service spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+Together with catalog-service, inventory-service and order-service (**All services** in IntelliJ), a checkout goes through the whole saga up to `PAYMENT_CAPTURED`:
+
+1. The storefront checks out through order-service.
+2. `GET /v1/payments/{orderId}` returns the simulator page.
+3. **Approve** sends the shopper back to the storefront.
+4. The payment is `CAPTURED` and the stock reservation is committed.
+
+To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARNA_USERNAME` and `KLARNA_PASSWORD` in the repo's `.env`. Without a public `PAYMENT_PUBLIC_URL`, Klarna's callbacks cannot arrive, and the sweep job notices the result within 10 s.
+
+## Tests
+
+`./mvnw verify -pl services/payment-service` (needs Docker). The 70% coverage gate applies.
+
+- **`KlarnaPaymentIT`** runs Postgres 19 and Kafka 4.4 via Testcontainers, and `FakeKlarna` (a JDK HTTP server checking Basic auth) in place of Klarna. It covers:
+  - the payment page and the order data sent to Klarna
+  - capture once, whether the approval or the stock reservation comes first
+  - the sweep without a callback
+  - the callback secret
+  - decline, cancel, fraud rejection, outages and refusals
+  - expiry from the order's `placedAt`, including late approvals and late `order.placed` events
+  - duplicate and malformed events
+  - 401 and 403
+- **`SimulatorPaymentIT`** approves and declines on the local test page.

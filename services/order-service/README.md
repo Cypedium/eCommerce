@@ -27,7 +27,7 @@ Order lists stop at the newest 200; the contract has no paging yet.
 4. inventory-service reserves every line or none. If stock is short, the response is 409 with `shortages: [{productId, requested, available}]` and the cart is kept.
 5. The order is saved as `STOCK_RESERVED` together with `order.placed` (outbox). Then the cart is emptied.
 
-If catalog-service or inventory-service does not answer, checkout returns 503; retry with the same key. `nextAction` (the payment page) is empty until payment-service exists.
+If catalog-service or inventory-service does not answer, checkout returns 503; retry with the same key. `nextAction` stays empty: payment-service opens the payment page asynchronously, and the storefront gets it from `GET /v1/payments/{orderId}` ([payment-service](../payment-service/README.md)).
 
 ### Statuses
 
@@ -91,7 +91,7 @@ docker compose up -d --wait                                   # repo root
 
 catalog-service and inventory-service must run too; **All services** in IntelliJ starts all three. Call it with a customer's token from the `shop` realm, for example by signing in to the storefront.
 
-Until payment-service exists, every order stays `STOCK_RESERVED` and is cancelled after 15 minutes.
+Without payment-service, every order stays `STOCK_RESERVED` and is cancelled after 15 minutes.
 
 ## Tests
 

@@ -102,7 +102,7 @@ pnpm --filter admin-web dev
 
 **From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
 
-- **All services** starts everything with one click: `catalog-service`, `inventory-service` and `order-service` with the `local` profile, then `mock-api`, `storefront-web` and `admin-web`.
+- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service` and `payment-service` with the `local` profile, then `mock-api`, `storefront-web` and `admin-web`.
 - **Before the first run:**
   - Start the Docker stack.
   - Run `pnpm install`.

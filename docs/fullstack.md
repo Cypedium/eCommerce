@@ -233,6 +233,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0004](adr/0004-order-service-checkout.md) | Checkout: catalog over GraphQL, Redis carts, idempotency, saga timeout |
 | [ADR 0005](adr/0005-payment-service-klarna.md) | Payments: async pay link, Klarna HPP, unsigned callback check, simulator, VAT |
 | [ADR 0006](adr/0006-fulfillment-service.md) | Fulfillment: order data, Kafka to RabbitMQ, retry and dead-letter queues, label reply, carrier simulator |
+| [ADR 0007](adr/0007-kafka-listener-retries.md) | Kafka listener retries: unlimited backoff in platform-starter, every attempt logged, no dead-letter topic |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |

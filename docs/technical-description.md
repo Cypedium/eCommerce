@@ -215,7 +215,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | Mechanism | Where | Schedule |
 | --- | --- | --- |
 | RabbitMQ work retries | fulfillment-service (`fulfillment.pick`, `label.result`) | 3 attempts: wait 10 s, then 1 min, then `<queue>.dlq`. Malformed or impossible items go to the DLQ at once. The wait is a per-message TTL on `<queue>.retry.<n>`, reached through the `work.retry` exchange ([amqp contracts](../libs/contracts/amqp/README.md)). |
-| Kafka listener backoff | fulfillment-service | 1 s, doubling, at most 1 min apart, without limit |
+| Kafka listener backoff ([ADR 0007](adr/0007-kafka-listener-retries.md)) | Every consuming service (platform-starter) | 1 s, doubling, at most 1 min apart, without limit. The records behind a failing one on the same partition wait, so per-order order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause. Listeners skip malformed events themselves and throw only for failures that can heal. |
 | Payment sweep | payment-service | Every 10 s: open payments are advanced. Covers lost callbacks, Klarna outages and local runs. |
 | Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled |
 | Reservation expiry | inventory-service | Every 30 s: reservations past `expires_at` (15 min) |
@@ -232,6 +232,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | Klarna | 5xx and timeouts: the payment waits and the sweep retries until the deadline. 4xx: `FAILED` (`ERROR`). | Automatic, until the deadline |
 | Kafka | Outbox rows accumulate; consumers pause | The relay sends the backlog in order |
 | RabbitMQ | Packing still works (outbox); pick jobs and label requests wait | fulfillment's Kafka listeners retry until RabbitMQ is back |
+| A service's database | Its API calls fail; its Kafka listeners stop on the failing record and retry it | Resumes when the database is back; no event is skipped |
 | A pod dies mid-work | Its transaction rolls back. Uncommitted Kafka records and unacknowledged RabbitMQ messages are redelivered. | Idempotency absorbs the duplicates |
 
 Dead-letter queues are replayed by hand, for example with **Move messages** in the RabbitMQ management UI. That needs the shovel plugins.
@@ -329,11 +330,9 @@ Everything other services or the frontends depend on lives in [`libs/contracts`]
 - **Errors:** RFC 7807 problem details through one `@RestControllerAdvice`. Validation errors list fields without echoing values, and unexpected errors return a fixed message.
 - **Health:** probes on a separate management port, without a token.
 - **Messaging (with JDBC, Flyway and Kafka on the classpath):** the outbox and its relay, `IdempotentConsumer`, `EventHeaders`, and the `platform` schema migrations.
+- **Kafka listener retries (with Kafka on the classpath):** a `DefaultErrorHandler` with unlimited exponential backoff (`platform.kafka.retry.*`) that logs every failed attempt.
 
-Every bean backs off when a service defines its own. Not in the starter yet:
-
-- the RabbitMQ retry helpers, still in fulfillment-service until a second service needs them (ADR 0006)
-- the Kafka backoff error handler (§14)
+Every bean backs off when a service defines its own. Not in the starter yet: the RabbitMQ retry helpers, still in fulfillment-service until a second service needs them (ADR 0006).
 
 ## 10. Frontends
 
@@ -419,11 +418,11 @@ MVP targets still to be measured with load tests:
 | Gap | Impact | Plan |
 | --- | --- | --- |
 | Frontends still use the mock API; no local gateway in front of the Java services | The UI does not exercise the real backend yet | Next branch: local gateway, storefront polls `GET /v1/payments/{orderId}` |
-| Only fulfillment-service retries failed Kafka records with backoff. The other services use spring-kafka's default: 10 immediate attempts, then the record is logged and skipped. | A database outage longer than those attempts can skip a saga event in catalog, inventory, order or payment | Move fulfillment's backoff error handler into platform-starter |
 | notification-service and integration-service not built | No emails; labels come from the carrier simulator | Next services |
 | Klarna adapter not run against the real Playground | Only tested against `FakeKlarna` | Run once credentials exist |
 | No refunds | Payments captured after a cancellation need an admin | P2 |
 | Dead-letter replay is manual | An operator moves messages back | Enable the shovel plugins or add tooling |
+| A Kafka record that always fails (a bug, not an outage) blocks its partition | Later events for the orders on that partition wait; the warning repeats every minute | Fix and redeploy. A dead-letter topic is possible later, but skipping a saga event would strand the order. |
 | One outbox relay per service at a time | Throughput limited to one pod's sending rate (ample for 20 orders/s) | Revisit if needed |
 | JSON events, no schema registry | Compatibility is checked by review, not by tooling | Avro and a registry; contract tests |
 | No CI, Helm, AKS or observability yet | Everything is verified locally | Later in P1 |
@@ -437,6 +436,7 @@ MVP targets still to be measured with load tests:
   - [0004: checkout](adr/0004-order-service-checkout.md)
   - [0005: payments](adr/0005-payment-service-klarna.md)
   - [0006: fulfillment](adr/0006-fulfillment-service.md)
+  - [0007: Kafka listener retries](adr/0007-kafka-listener-retries.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)

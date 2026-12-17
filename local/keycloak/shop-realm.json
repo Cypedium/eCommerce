@@ -219,6 +219,15 @@
         "include.in.token.scope": "true",
         "display.on.consent.screen": "false"
       }
+    },
+    {
+      "name": "inventory.reserve",
+      "description": "Reserve and release stock over gRPC (order-service at checkout)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
     }
   ],
   "defaultDefaultClientScopes": [
@@ -300,6 +309,31 @@
         "email",
         "shop-roles",
         "shop-api"
+      ],
+      "optionalClientScopes": [],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "order-service",
+      "name": "order-service",
+      "description": "Confidential service client, client credentials only. Reads the catalog (catalog.read) and reserves stock over gRPC (inventory.reserve).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_ORDER_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {},
+      "defaultClientScopes": [
+        "basic",
+        "shop-api",
+        "catalog.read",
+        "inventory.reserve"
       ],
       "optionalClientScopes": [],
       "fullScopeAllowed": false

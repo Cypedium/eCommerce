@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/events/order.placed.v1.schema.json",
+  "title": "order.placed (v1)",
+  "description": "Fact: a shopper checked out and every line is reserved. Producer: order-service. Consumer: payment-service (authorize the payment). Kafka key: orderId. Header event-type = OrderPlaced. Carries no address or email; services that need them ask order-service.",
+  "type": "object",
+  "required": ["orderId", "number", "customerId", "lines", "total", "returnUrl", "placedAt"],
+  "properties": {
+    "orderId": { "type": "string", "minLength": 1 },
+    "number": { "type": "string", "description": "Shown to the shopper, e.g. SO-100042." },
+    "customerId": { "type": "string", "minLength": 1, "description": "The shopper's token subject." },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["productId", "name", "quantity", "unitPrice"],
+        "properties": {
+          "productId": { "type": "string", "minLength": 1 },
+          "name": { "type": "string" },
+          "quantity": { "type": "integer", "minimum": 1 },
+          "unitPrice": { "$ref": "#/$defs/money" }
+        },
+        "additionalProperties": true
+      }
+    },
+    "total": { "$ref": "#/$defs/money" },
+    "returnUrl": { "type": "string", "format": "uri", "description": "Where the payment page sends the shopper back. On the storefront's origin, with the orderId query parameter already added." },
+    "placedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "money": {
+      "type": "object",
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "integer", "minimum": 0, "description": "Minor units (öre for SEK)." },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

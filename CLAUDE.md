@@ -64,7 +64,7 @@ Most of this does not exist yet. Create folders only as the task needs them, fol
 ## 5. Protocol rules
 
 - **REST** (JSON, OpenAPI 3, versioned `/v1`): cart, checkout, orders, admin, webhooks.
-- **GraphQL**: catalog reads for the storefront only (product + price + stock in one query).
+- **GraphQL**: catalog reads only: the storefront (product + price + stock in one query) and order-service's server-side price lookups for cart and checkout ([ADR 0004](docs/adr/0004-order-service-checkout.md)).
 - **gRPC**: only order-service → inventory-service on the checkout path.
 - **Kafka = facts** (events, past tense: `order.placed`). **RabbitMQ = commands/work** (pick jobs, emails, label requests). Never mix them up.
 - Synchronous calls only where the user is waiting. Everything after payment flows through events and queues.

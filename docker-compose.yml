@@ -104,6 +104,7 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Read by placeholders in local/keycloak/shop-realm.json during import.
       KC_STOREFRONT_CLIENT_SECRET: ${KC_STOREFRONT_CLIENT_SECRET:?set KC_STOREFRONT_CLIENT_SECRET in .env}
+      KC_ORDER_SERVICE_CLIENT_SECRET: ${KC_ORDER_SERVICE_CLIENT_SECRET:?set KC_ORDER_SERVICE_CLIENT_SECRET in .env}
       KC_TEST_USER_PASSWORD: ${KC_TEST_USER_PASSWORD:?set KC_TEST_USER_PASSWORD in .env}
     ports: ["127.0.0.1:8080:8080"]
     volumes: [./local/keycloak/shop-realm.json:/opt/keycloak/data/import/shop-realm.json:ro]

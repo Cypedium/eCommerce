@@ -1,0 +1,5 @@
+# Profile "local": run against the local Docker stack (docker compose up -d --wait).
+spring:
+  devtools:
+    livereload:
+      enabled: false

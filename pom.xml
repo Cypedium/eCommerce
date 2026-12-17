@@ -28,6 +28,7 @@
   <modules>
     <module>libs/platform-starter</module>
     <module>services/catalog-service</module>
+    <module>services/inventory-service</module>
   </modules>
 
   <properties>

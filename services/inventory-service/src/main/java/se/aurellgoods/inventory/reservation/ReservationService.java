@@ -1,0 +1,132 @@
+package se.aurellgoods.inventory.reservation;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import se.aurellgoods.inventory.InventoryProperties;
+import se.aurellgoods.inventory.events.InventoryEvents;
+import se.aurellgoods.inventory.stock.Stock;
+import se.aurellgoods.inventory.stock.StockService;
+
+/**
+ * Reservations for the checkout saga (CLAUDE.md §6). Lock order everywhere: the reservation row (if any), then
+ * stock rows in product-ID order.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ReservationService {
+
+    private final ReservationRepository reservations;
+    private final StockService stock;
+    private final InventoryEvents events;
+    private final InventoryProperties properties;
+    private final Clock clock;
+
+    /**
+     * Reserves every line or none. Idempotent by order ID: the stock rows are locked before the existing
+     * reservation is looked up, so a concurrent retry of the same order waits and then sees the first result.
+     */
+    @Transactional
+    public ReserveOutcome reserve(String orderId, SortedMap<String, Integer> lines) {
+        Map<String, Stock> locked = stock.lock(lines);
+        Optional<Reservation> existing = reservations.findByOrderId(orderId);
+        if (existing.isPresent()) {
+            return ReserveOutcome.of(existing.get());
+        }
+        Instant now = clock.instant();
+        List<Shortage> shortages = lines.entrySet().stream()
+                .filter(line -> available(locked.get(line.getKey())) < line.getValue())
+                .map(line -> new Shortage(line.getKey(), line.getValue(), available(locked.get(line.getKey()))))
+                .toList();
+        if (!shortages.isEmpty()) {
+            Reservation failed = reservations.save(Reservation.failed(orderId, lines, shortages, now));
+            events.reservationFailed(failed);
+            return ReserveOutcome.of(failed);
+        }
+        stock.reserve(locked, lines);
+        Reservation reserved = reservations.save(
+                Reservation.reserved(orderId, lines, now, now.plus(properties.reservationTtl())));
+        events.stockReserved(reserved);
+        return ReserveOutcome.of(reserved);
+    }
+
+    /** The stored answer for an order, e.g. after losing a race on the order ID's unique constraint. */
+    @Transactional(readOnly = true)
+    public Optional<ReserveOutcome> outcomeFor(String orderId) {
+        return reservations.findByOrderId(orderId).map(ReserveOutcome::of);
+    }
+
+    /** Releases an active reservation. Returns false if the order has none. */
+    @Transactional
+    public boolean release(String orderId, String reason) {
+        return reservations.lockByOrderId(orderId)
+                .filter(reservation -> reservation.getStatus() == ReservationStatus.RESERVED)
+                .map(reservation -> {
+                    releaseLocked(reservation, ReservationStatus.RELEASED, reason);
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /**
+     * Payment captured: the units are sold. If the reservation already expired, the units are taken from available
+     * stock when possible; otherwise the order was oversold and needs an admin (logged as an error).
+     */
+    @Transactional
+    public boolean commit(String orderId) {
+        Optional<Reservation> found = reservations.lockByOrderId(orderId);
+        if (found.isEmpty() || found.get().getStatus() == ReservationStatus.FAILED) {
+            log.warn("Payment captured for order {} without a reservation; nothing to commit", orderId);
+            return false;
+        }
+        Reservation reservation = found.get();
+        Map<String, Integer> lines = reservation.getLines().isEmpty() ? Map.of() : new TreeMap<>(reservation.lineMap());
+        Instant now = clock.instant();
+        switch (reservation.getStatus()) {
+            case COMMITTED -> {
+                return true;
+            }
+            case RESERVED -> stock.commitReserved(stock.lock(new TreeMap<>(lines)), lines);
+            default -> {
+                if (!stock.takeAvailable(stock.lock(new TreeMap<>(lines)), lines)) {
+                    log.error("Order {} was paid after its reservation was {} and the stock is gone; needs an admin",
+                            orderId, reservation.getStatus());
+                    return false;
+                }
+            }
+        }
+        reservation.moveTo(ReservationStatus.COMMITTED, null, now);
+        return true;
+    }
+
+    /** Releases up to {@code limit} expired reservations. Returns how many. */
+    @Transactional
+    public int expireDue(int limit) {
+        List<String> orderIds = reservations.claimExpired(clock.instant(), limit);
+        orderIds.forEach(orderId -> reservations.findByOrderId(orderId)
+                .ifPresent(reservation -> releaseLocked(reservation, ReservationStatus.EXPIRED, "expired")));
+        return orderIds.size();
+    }
+
+    private void releaseLocked(Reservation reservation, ReservationStatus to, String reason) {
+        SortedMap<String, Integer> lines = new TreeMap<>(reservation.lineMap());
+        stock.release(stock.lock(lines), lines);
+        reservation.moveTo(to, reason, clock.instant());
+    }
+
+    private static int available(Stock stock) {
+        return stock == null ? 0 : Math.max(0, stock.available());
+    }
+}

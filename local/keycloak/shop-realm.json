@@ -228,6 +228,15 @@
         "include.in.token.scope": "true",
         "display.on.consent.screen": "false"
       }
+    },
+    {
+      "name": "orders.read",
+      "description": "Read single orders from order-service (fulfillment-service, for pick jobs and labels)",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
     }
   ],
   "defaultDefaultClientScopes": [
@@ -334,6 +343,31 @@
         "shop-api",
         "catalog.read",
         "inventory.reserve"
+      ],
+      "optionalClientScopes": [],
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "fulfillment-service",
+      "name": "fulfillment-service",
+      "description": "Confidential service client, client credentials only. Reads single orders (orders.read) and product SKUs (catalog.read) for pick jobs.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_FULFILLMENT_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {},
+      "defaultClientScopes": [
+        "basic",
+        "shop-api",
+        "catalog.read",
+        "orders.read"
       ],
       "optionalClientScopes": [],
       "fullScopeAllowed": false

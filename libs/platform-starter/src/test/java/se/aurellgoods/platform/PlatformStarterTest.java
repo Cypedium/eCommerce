@@ -46,6 +46,14 @@ class PlatformStarterTest {
     }
 
     @Test
+    void requestsRunOnVirtualThreads() throws Exception {
+        HttpResponse<String> response = get("/test/thread", ISSUER.token("anna", List.of("customer")));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("{\"virtual\":true}");
+    }
+
+    @Test
     void missingTokenIs401ProblemWithBearerChallenge() throws Exception {
         HttpResponse<String> response = get("/test/me", null);
 

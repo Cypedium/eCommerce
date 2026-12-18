@@ -35,6 +35,12 @@ public class TestApplication {
                     "authorities", authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
         }
 
+        /** Whether the request runs on a virtual thread (PlatformDefaults). */
+        @GetMapping("/test/thread")
+        Map<String, Boolean> thread() {
+            return Map.of("virtual", Thread.currentThread().isVirtual());
+        }
+
         @GetMapping("/test/admin")
         @PreAuthorize("hasRole('admin')")
         List<String> adminOnly() {

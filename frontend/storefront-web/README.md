@@ -4,7 +4,14 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 
 - It runs the OIDC Authorization Code + PKCE flow as a confidential client and keeps the tokens server-side.
 - The browser gets only an HttpOnly, sealed `shop_session` cookie holding a random session key. Tokens and the guest cart live in Nitro storage: memory locally, Redis in the cluster (configure the `sessions` mount).
-- The browser never calls APIM. It calls the BFF routes below, and the BFF calls APIM with the shopper's token, or with its own client-credentials token for anonymous catalog reads.
+- The browser never calls APIM. It calls the BFF routes below, and the BFF calls APIM with the shopper's token. Catalog reads always use the BFF's own client-credentials token (`catalog.read`), signed in or not, because the catalog is the same for everyone.
+
+## Performance
+
+- **Catalog cache.** The three catalog routes share an in-memory cache per pod: an answer is fresh for 30 s, then served stale for up to 5 min while it reloads in the background. Concurrent misses share one GraphQL call. Failures and unknown products are never cached, and at most 500 queries are kept. The guest cart is priced uncached, so it always shows current prices and stock; checkout checks stock again in order-service.
+- **One token request at a time.** Parallel requests from one browser share one token refresh, so a rotated refresh token is never used twice. A request that loaded the session before another one refreshed it picks up the stored tokens. Parallel catalog reads share one client-credentials request, and a rejected BFF token is renewed and the call retried once, without signing the shopper out.
+- **Per request**, the signed-in check runs once, however many times a handler asks.
+- **In the browser**, the layout loads session and cart in parallel. The cart and session stores share a load in progress (the layout and the cart page ask at the same time), and the cart keeps only the newest answer, so quick quantity changes cannot be overwritten by a slow older response.
 
 ## Pages
 
@@ -31,9 +38,9 @@ Per-user parts of the layout (account menu, cart count) render only in the brows
 | Method and path | Auth | Calls |
 | --- | --- | --- |
 | `GET /api/session` | none | Who is signed in |
-| `GET /api/catalog/products?category=` | none (service token) | catalog GraphQL `products` |
-| `GET /api/catalog/products/:slug` | none (service token) | catalog GraphQL `product` |
-| `GET /api/catalog/categories` | none (service token) | catalog GraphQL `categories` |
+| `GET /api/catalog/products?category=` | none (service token, cached) | catalog GraphQL `products` |
+| `GET /api/catalog/products/:slug` | none (service token, cached) | catalog GraphQL `product` |
+| `GET /api/catalog/categories` | none (service token, cached) | catalog GraphQL `categories` |
 | `GET /api/cart` | guest or customer | guest cart priced from catalog, or `GET /v1/cart` |
 | `POST /api/cart/items` | guest or customer | guest cart, or `POST /v1/cart/items` |
 | `PATCH`, `DELETE /api/cart/items/:productId` | guest or customer | guest cart, or `/v1/cart/items/{id}` |

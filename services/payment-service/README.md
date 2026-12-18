@@ -8,8 +8,8 @@ Contract: [libs/contracts/openapi/payment-service.v1.yaml](../../libs/contracts/
 
 | Endpoint | Who | Notes |
 | --- | --- | --- |
-| `GET /v1/payments/{orderId}` | `customer` | The caller's own payment: status, amount, `failureReason`, and `nextAction` (`{type: redirect, url}`) while the shopper still has to pay. 404 until `order.placed` has been consumed, and for anyone else's order. |
-| `POST /v1/webhooks/klarna/{paymentId}?token=` | Klarna | Status callback, the only endpoint without a token. The `token` is a per-payment secret in the URL; a wrong one is a 404. The body is ignored: payment-service asks Klarna for the real status. Always 204 otherwise. |
+| `GET /v1/payments/{orderId}` | `customer` | The caller's own payment: status, amount, `failureReason`, and `nextAction` (`{type: redirect, url}`) while the shopper still has to pay. 404 until `order.placed` has been consumed, for anyone else's order, and for an ID that is not a UUID (was 400). |
+| `POST /v1/webhooks/klarna/{paymentId}?token=` | Klarna | Status callback, the only endpoint without a token. The `token` is a per-payment secret in the URL; a wrong one, or a `paymentId` that is not a UUID, is a 404. The body is ignored: payment-service asks Klarna for the real status. Always 204 otherwise. |
 
 **Paying after checkout:** checkout (order-service) answers at once. The storefront then polls `GET /v1/payments/{orderId}` until `nextAction` holds the payment page, usually within a second or two, and sends the shopper there. Afterwards Klarna sends the shopper back to the order's `returnUrl`.
 

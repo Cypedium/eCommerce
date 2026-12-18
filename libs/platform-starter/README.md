@@ -19,7 +19,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Method security | `@PreAuthorize` is enabled. |
 | Sessions | Stateless: no session, no cookie, CSRF off (bearer tokens only). |
 | 401 / 403 | RFC 7807 `application/problem+json`, with a `WWW-Authenticate: Bearer` challenge. The token is never echoed. |
-| Errors | `@RestControllerAdvice` returns problem details. Bean Validation failures give 400 with `errors: [{field, message}]` and no rejected values. `@PreAuthorize` denials give 403. Anything unexpected gives 500 with a fixed message (the exception is logged, not returned). |
+| Errors | `@RestControllerAdvice` returns problem details. Bean Validation failures give 400 with `errors: [{field, message}]` and no rejected values. `@PreAuthorize` denials give 403. `NotFoundException("Order")` gives 404 `Order not found.`; `ResourceIds.uuid(id, "Order")` parses a path ID and throws that same 404 for anything that is not a UUID (take the path variable as a `String` and parse inside the method: `@PathVariable UUID` is converted before `@PreAuthorize`, so a wrong role would get 400 instead of 403). Anything unexpected gives 500 with a fixed message (the exception is logged, not returned). |
 | Health probes | Actuator is included. `/actuator/health/**` needs no token only when it is served on a separate `management.server.port`. Everything else, including health on the application port, needs a token. |
 | Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
 | Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. Processed event IDs are kept for 30 days, then deleted every hour in batches (`ProcessedEventCleanup`, in every pod), so the table stops growing. Keep the retention longer than the Kafka topics' retention (Kafka's default is 7 days): a duplicate can only arrive while its record is still in Kafka. |
@@ -125,6 +125,8 @@ Every bean backs off if the service defines its own:
 - cleanup of published outbox rows and of expired processed event IDs (in batches, keeping recent ones), idempotent consumers, and separate migration histories
 
 `OutboxWakeUpIT` sets the poll interval to one hour and checks that committed events are still sent within seconds: one event, several in one transaction, and a nested `REQUIRES_NEW` transaction that commits before its outer one.
+
+`ResourceIdsTest` checks UUID parsing and the 404 for anything else.
 
 `ServiceClientsTest` checks the registration id default and override, the startup failure for a missing registration, that services without a registration get no client beans, the bearer header, and the read timeout (against a JDK HTTP server).
 

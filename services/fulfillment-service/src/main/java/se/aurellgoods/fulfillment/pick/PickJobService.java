@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
+import se.aurellgoods.platform.web.NotFoundException;
+
 /**
  * The warehouse's pick queue (FUL-1). A job is claimed by one worker at a time; packing it publishes
  * fulfillment.packed in the same transaction (outbox).
@@ -24,6 +26,7 @@ import org.springframework.web.ErrorResponseException;
 public class PickJobService {
 
     static final int QUEUE_LIMIT = 200;
+    public static final String PICK_JOB = "Pick job";
 
     private final PickJobRepository jobs;
     private final FulfillmentEvents events;
@@ -78,9 +81,8 @@ public class PickJobService {
         return true;
     }
 
-    private static ErrorResponseException notFound() {
-        return new ErrorResponseException(HttpStatus.NOT_FOUND,
-                ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Pick job not found."), null);
+    private static NotFoundException notFound() {
+        return new NotFoundException(PICK_JOB);
     }
 
     private static ErrorResponseException conflict(String detail) {

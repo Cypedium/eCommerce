@@ -370,6 +370,12 @@ class OrderServiceIT {
         assertThat(call(HttpMethod.GET, "/v1/orders/" + annas, "anna", null).getStatusCode().value()).isEqualTo(200);
         assertThat(call(HttpMethod.GET, "/v1/orders/" + bertils, "anna", null).getStatusCode().value()).isEqualTo(404);
         assertThat(call(HttpMethod.GET, "/v1/orders/not-a-uuid", "anna", null).getStatusCode().value()).isEqualTo(404);
+        assertThat(call(HttpMethod.GET, "/v1/orders/not-a-uuid", "admin", null).getStatusCode().value())
+                .as("role checked before the ID").isEqualTo(403);
+        assertThat(call(HttpMethod.GET, "/v1/admin/orders/not-a-uuid", "anna", null).getStatusCode().value())
+                .isEqualTo(403);
+        assertThat(body(call(HttpMethod.GET, "/v1/admin/orders/not-a-uuid", "admin", null)).path("detail").asString())
+                .isEqualTo("Order not found.");
     }
 
     @Test

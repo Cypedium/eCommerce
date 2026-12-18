@@ -26,6 +26,7 @@
 
   <!-- Add modules here as they are created, e.g. libs/platform-starter, services/catalog-service. -->
   <modules>
+    <module>libs/test-support</module>
     <module>libs/platform-starter</module>
     <module>services/catalog-service</module>
     <module>services/inventory-service</module>

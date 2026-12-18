@@ -219,7 +219,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | Payment sweep | payment-service | Every 10 s: open payments are advanced. Covers lost callbacks, Klarna outages and local runs. |
 | Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled |
 | Reservation expiry | inventory-service | Every 30 s: reservations past `expires_at` (15 min) |
-| Outbox relay | Every publishing service | Continuous; polls every 500 ms when idle. Published rows are deleted after 7 days. |
+| Outbox relay | Every publishing service | Woken by each commit that wrote an event, so events leave at once; also polls every 500 ms to catch rows a wake-up missed (another pod held the lock, or a pod died before sending). Published rows are deleted after 7 days. |
 
 ### What happens when something is down
 

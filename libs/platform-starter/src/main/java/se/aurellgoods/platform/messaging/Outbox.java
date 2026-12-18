@@ -7,6 +7,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -14,17 +16,26 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Transactional outbox (CLAUDE.md §6). Call {@link #publish} in the same transaction as the state change; the row
  * commits or rolls back with it, and {@link OutboxRelay} sends it to Kafka afterwards. No dual writes.
+ *
+ * <p>When a transaction that published commits, {@code afterCommit} runs once (the relay's wake-up), so the event is
+ * sent at once instead of at the relay's next poll. A rolled-back transaction wakes nothing.
  */
 public class Outbox {
 
     private final JdbcTemplate jdbc;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final Runnable afterCommit;
 
-    public Outbox(DataSource dataSource, JsonMapper jsonMapper, Clock clock) {
+    public Outbox(DataSource dataSource, JsonMapper jsonMapper, Clock clock, Runnable afterCommit) {
         this.jdbc = new JdbcTemplate(dataSource);
         this.jsonMapper = jsonMapper;
         this.clock = clock;
+        this.afterCommit = afterCommit;
+    }
+
+    public Outbox(DataSource dataSource, JsonMapper jsonMapper, Clock clock) {
+        this(dataSource, jsonMapper, clock, () -> { });
     }
 
     /**
@@ -45,6 +56,26 @@ public class Outbox {
                 insert into platform.outbox (id, topic, message_key, event_type, payload, occurred_at)
                 values (?, ?, ?, ?, cast(? as json), ?)
                 """, id, topic, key, eventType, jsonMapper.writeValueAsString(payload), Timestamp.from(clock.instant()));
+        wakeAfterCommit();
         return id;
+    }
+
+    /**
+     * Registers the wake-up once per transaction, however many events it publishes. Looks only at the current
+     * transaction's synchronizations, which Spring suspends for a nested REQUIRES_NEW, so each commit wakes the relay.
+     */
+    private void wakeAfterCommit() {
+        boolean registered = TransactionSynchronizationManager.getSynchronizations().stream()
+                .anyMatch(sync -> sync instanceof WakeUp wakeUp && wakeUp.outbox() == this);
+        if (!registered) {
+            TransactionSynchronizationManager.registerSynchronization(new WakeUp(this));
+        }
+    }
+
+    private record WakeUp(Outbox outbox) implements TransactionSynchronization {
+        @Override
+        public void afterCommit() {
+            outbox.afterCommit.run();
+        }
     }
 }

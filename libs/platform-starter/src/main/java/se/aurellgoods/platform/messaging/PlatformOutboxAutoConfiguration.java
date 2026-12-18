@@ -32,8 +32,10 @@ public class PlatformOutboxAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    Outbox outbox(DataSource dataSource, ObjectProvider<JsonMapper> jsonMapper, PlatformSchema platformSchema) {
-        return new Outbox(dataSource, jsonMapper.getIfAvailable(() -> JsonMapper.builder().build()), Clock.systemUTC());
+    Outbox outbox(DataSource dataSource, ObjectProvider<JsonMapper> jsonMapper, PlatformSchema platformSchema,
+            ObjectProvider<OutboxRelay> relay) {
+        return new Outbox(dataSource, jsonMapper.getIfAvailable(() -> JsonMapper.builder().build()), Clock.systemUTC(),
+                () -> relay.ifAvailable(OutboxRelay::wakeUp));
     }
 
     /**

@@ -23,7 +23,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Health probes | Actuator is included. `/actuator/health/**` needs no token only when it is served on a separate `management.server.port`. Everything else, including health on the application port, needs a token. |
 | Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
 | Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. |
-| Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. |
+| Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. The commit wakes the relay in the same pod, so the event leaves at once instead of at the next poll. |
 | Virtual threads | `spring.threads.virtual.enabled` defaults to `true`: requests, `@Scheduled` jobs and Kafka and RabbitMQ listeners run on virtual threads, so requests waiting on the database, HTTP or gRPC no longer use up a fixed thread pool. The database pool (Hikari, 10 connections by default) still limits concurrent queries. Set by `PlatformDefaults` as a default property, so a service can turn it off. |
 | Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
 
@@ -36,7 +36,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.security.audience` | `shop-api` | Value the `aud` claim must contain. |
 | `platform.security.public-paths` | none | Ant-style paths that need no token, such as a payment provider's webhook. Each one must check its caller another way; CLAUDE.md §7 allows only the Klarna webhook. |
 | `platform.outbox.enabled` | `true` | Turn the outbox and relay off. |
-| `platform.outbox.poll-interval` | `500ms` | Pause between relay runs when the outbox is empty. |
+| `platform.outbox.poll-interval` | `500ms` | Pause between relay runs when the outbox is empty. Only the fallback: a commit that wrote an event wakes the relay at once. |
 | `platform.outbox.batch-size` | `100` | Events per relay transaction. |
 | `platform.outbox.send-timeout` | `10s` | Wait for Kafka acknowledgements before rolling back and retrying. |
 | `platform.outbox.retention` | `7d` | Keep published rows this long. |
@@ -116,5 +116,7 @@ Every bean backs off if the service defines its own:
 - only the pod holding the lock publishes
 - an event Kafka never acknowledges stays pending and is sent later
 - cleanup, idempotent consumers, and separate migration histories
+
+`OutboxWakeUpIT` sets the poll interval to one hour and checks that committed events are still sent within seconds: one event, several in one transaction, and a nested `REQUIRES_NEW` transaction that commits before its outer one.
 
 `KafkaRetryIT` runs Kafka alone: a listener that fails 15 times, more than spring-kafka's default ten attempts, still gets its record, the next record on the partition waits for it, and each attempt is logged with its cause. `KafkaRetryTest` checks the default schedule, the properties and the back-off rules without Docker.

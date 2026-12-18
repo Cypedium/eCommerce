@@ -2,21 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h } from "vue";
 import { usePolling } from "../src/composables/usePolling";
 import { loadConfig } from "../src/config";
-import { formatDateTime, minutesSince } from "../src/utils/format";
 
 afterEach(() => vi.useRealTimers());
-
-describe("format", () => {
-  it("formats a timestamp for people", () => {
-    expect(formatDateTime("2026-12-15T10:00:00Z")).toMatch(/2026/);
-  });
-
-  it("counts whole minutes since a timestamp, never negative", () => {
-    const now = Date.parse("2026-12-15T10:12:59Z");
-    expect(minutesSince("2026-12-15T10:00:00Z", now)).toBe(12);
-    expect(minutesSince("2026-12-15T10:20:00Z", now)).toBe(0);
-  });
-});
 
 describe("loadConfig", () => {
   it("reads /config.json without caching", async () => {
@@ -37,7 +24,7 @@ describe("loadConfig", () => {
 });
 
 describe("usePolling", () => {
-  it("runs at mount, then on every interval while the tab is visible, and stops at unmount", () => {
+  it("runs at mount, then on every interval while the tab is visible, and stops at unmount", async () => {
     vi.useFakeTimers();
     const task = vi.fn();
     const app = createApp(
@@ -50,16 +37,36 @@ describe("usePolling", () => {
     );
     app.mount(document.createElement("div"));
     expect(task).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(2000);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(task).toHaveBeenCalledTimes(3);
 
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-    vi.advanceTimersByTime(2000);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(task).toHaveBeenCalledTimes(3);
     visibility.mockRestore();
 
     app.unmount();
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(task).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops once the condition holds", async () => {
+    vi.useFakeTimers();
+    let done = false;
+    const task = vi.fn(() => {
+      done = true;
+    });
+    const app = createApp(
+      defineComponent({
+        setup() {
+          usePolling(task, 1000, { until: () => done });
+          return () => h("div");
+        },
+      }),
+    );
+    app.mount(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(task).toHaveBeenCalledTimes(1);
+    app.unmount();
   });
 });

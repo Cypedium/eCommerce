@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { formatMoney, ORDER_STATUS_INFO, ORDER_STATUSES, type Order, type OrderStatus } from "@shop/shared";
+import { formatDateTime, formatMoney, ORDER_STATUS_INFO, ORDER_STATUSES, type Order, type OrderStatus } from "@shop/shared";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import StatusBadge from "../components/StatusBadge.vue";
 import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
-import { formatDateTime } from "../utils/format";
 
 const REFRESH_MS = 10_000;
 

@@ -25,7 +25,7 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 | `/checkout/complete` | Client, signed in | Klarna return URL, forwards to the order page |
 | `/favorites` | SSR shell, list client-side, `noindex` | Products saved with the heart on a product card |
 | `/photo-credits` | SSR, cached 1 h | Creator and license of every product photo |
-| `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed |
+| `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed, paused while the tab is hidden |
 
 Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.
 

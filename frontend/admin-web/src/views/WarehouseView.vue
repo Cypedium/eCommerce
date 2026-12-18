@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import type { PickJob } from "@shop/shared";
+import { formatDateTime, minutesSince, type PickJob } from "@shop/shared";
 import { computed, reactive, ref } from "vue";
 import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
 import { useAuthStore } from "../stores/auth";
-import { formatDateTime, minutesSince } from "../utils/format";
 
 const REFRESH_MS = 10_000;
 

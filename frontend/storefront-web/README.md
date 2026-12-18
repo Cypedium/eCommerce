@@ -22,14 +22,14 @@ Why it is built this way: [ADR 0008](../../docs/adr/0008-storefront-bff-performa
 
 | Route | Rendering | Notes |
 | --- | --- | --- |
-| `/` | SSR, cached 60 s (SWR) | All products. Title, meta description, canonical, `ItemList` JSON-LD. Search box filters the loaded products by name, description or article number |
-| `/categories/:slug` | SSR, cached 60 s | Products in one category, with the same search box |
-| `/products/:slug` | SSR, cached 60 s | `Product` + `Offer` JSON-LD, add to cart, photo credit |
+| `/` | SSR, cached 60 s (SWR) in production | All products. Title, meta description, canonical, `ItemList` JSON-LD. Search box filters the loaded products by name, description or article number |
+| `/categories/:slug` | SSR, cached 60 s in production | Products in one category, with the same search box |
+| `/products/:slug` | SSR, cached 60 s in production | `Product` + `Offer` JSON-LD, add to cart, photo credit |
 | `/cart` | Client | Guest or shopper cart |
 | `/checkout` | Client, signed in | Shipping address, then redirect to the Klarna (test mode) payment page |
 | `/checkout/complete` | Client, signed in | Klarna return URL, forwards to the order page |
 | `/favorites` | SSR shell, list client-side, `noindex` | Products saved with the heart on a product card |
-| `/photo-credits` | SSR, cached 1 h | Creator and license of every product photo |
+| `/photo-credits` | SSR, cached 1 h in production | Creator and license of every product photo |
 | `/orders`, `/orders/:id` | SSR, signed in | Status, progress timeline, history, tracking. Polls every 3 s until the order is shipped or failed, paused while the tab is hidden |
 
 Per-user parts of the layout (account menu, cart count) render only in the browser, so cached catalog HTML never contains anyone's data.

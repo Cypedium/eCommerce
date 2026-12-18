@@ -8,6 +8,7 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 
 ## Performance
 
+- **Product summaries for lists.** Home, category and favorites pages fetch `ProductSummary` items: about half the data of whole products. With the 130 mock products the home page payload drops from 94 KB to 51 KB (21 to 11 KB gzipped), and the favorites page from 97 KB to 54 KB.
 - **Catalog cache.** The three catalog routes share an in-memory cache per pod: an answer is fresh for 30 s, then served stale for up to 5 min while it reloads in the background. Concurrent misses share one GraphQL call. Failures and unknown products are never cached, and at most 500 queries are kept. The guest cart is priced uncached, so it always shows current prices and stock; checkout checks stock again in order-service.
 - **One token request at a time.** Parallel requests from one browser share one token refresh, so a rotated refresh token is never used twice. A request that loaded the session before another one refreshed it picks up the stored tokens. Parallel catalog reads share one client-credentials request, and a rejected BFF token is renewed and the call retried once, without signing the shopper out.
 - **Per request**, the signed-in check runs once, however many times a handler asks.
@@ -38,7 +39,7 @@ Per-user parts of the layout (account menu, cart count) render only in the brows
 | Method and path | Auth | Calls |
 | --- | --- | --- |
 | `GET /api/session` | none | Who is signed in |
-| `GET /api/catalog/products?category=` | none (service token, cached) | catalog GraphQL `products` |
+| `GET /api/catalog/products?category=&view=` | none (service token, cached) | catalog GraphQL `products`. Answers `ProductSummary[]` (card fields, first image, no credits or attributes); `view=full` answers whole products (photo-credits page) |
 | `GET /api/catalog/products/:slug` | none (service token, cached) | catalog GraphQL `product` |
 | `GET /api/catalog/categories` | none (service token, cached) | catalog GraphQL `categories` |
 | `GET /api/cart` | guest or customer | guest cart priced from catalog, or `GET /v1/cart` |

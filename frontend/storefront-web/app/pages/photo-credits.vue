@@ -2,7 +2,8 @@
 import type { Product } from "@shop/shared";
 
 const { siteUrl } = useRuntimeConfig().public;
-const { data: products } = await useFetch<Product[]>("/api/catalog/products", { key: "products-all" });
+// The only list that needs photo credits, so the only one that asks for whole products.
+const { data: products } = await useFetch<Product[]>("/api/catalog/products", { query: { view: "full" }, key: "products-full" });
 
 const credited = computed(() =>
   (products.value ?? []).flatMap((product) =>

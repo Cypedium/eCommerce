@@ -143,6 +143,13 @@ describe("mock api auth", () => {
     });
     const body = (await response.json()) as { data: { products: unknown[] } };
     expect(body.data.products.length).toBeGreaterThan(0);
+
+    const summaries = await fetch(`${baseUrl}/catalog/graphql`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ operationName: "ProductSummaries", query: "query ProductSummaries { products { id } }", variables: { first: 2 } }),
+    });
+    expect(((await summaries.json()) as { data: { products: unknown[] } }).data.products).toHaveLength(2);
   });
 });
 

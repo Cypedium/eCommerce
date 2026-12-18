@@ -1,4 +1,4 @@
-import type { Category, Problem, Product, ProductInput } from "./types.ts";
+import type { Category, Problem, Product, ProductInput, ProductSummary } from "./types.ts";
 
 /**
  * Client for catalog-service GraphQL (libs/contracts/graphql/catalog.graphqls), shared by the storefront BFF and the
@@ -16,11 +16,23 @@ const PRODUCT_FIELDS = `
     categories { id slug name }
   }`;
 
+/** The fields a product list needs (see `ProductSummary`). */
+const PRODUCT_SUMMARY_FIELDS = `
+  fragment ProductSummaryFields on Product {
+    id slug sku name description stockAvailable
+    images { url alt }
+    price { amount currency }
+    compareAtPrice { amount currency }
+  }`;
+
 /** Named operations: the mock API dispatches on `operationName`, so the names are part of the contract. */
 export const CATALOG_OPERATIONS = {
   Products: `query Products($categorySlug: String, $first: Int) {
     products(categorySlug: $categorySlug, first: $first) { ...ProductFields }
   } ${PRODUCT_FIELDS}`,
+  ProductSummaries: `query ProductSummaries($categorySlug: String, $first: Int) {
+    products(categorySlug: $categorySlug, first: $first) { ...ProductSummaryFields }
+  } ${PRODUCT_SUMMARY_FIELDS}`,
   Product: `query Product($slug: String!) { product(slug: $slug) { ...ProductFields } } ${PRODUCT_FIELDS}`,
   ProductsByIds: `query ProductsByIds($ids: [ID!]!) { productsByIds(ids: $ids) { ...ProductFields } } ${PRODUCT_FIELDS}`,
   Categories: `query Categories { categories { id slug name } }`,
@@ -46,6 +58,25 @@ export interface GraphqlResponse {
  */
 export type GraphqlTransport = (body: string) => Promise<GraphqlResponse>;
 
+/**
+ * A product as a list item. The catalog may send more than was asked for (the mock API ignores the selection), so the
+ * summary is built field by field, which also keeps the payload to the browser small.
+ */
+export const toProductSummary = (product: Product | ProductSummaryFields): ProductSummary => ({
+  id: product.id,
+  slug: product.slug,
+  sku: product.sku,
+  name: product.name,
+  description: product.description,
+  price: product.price,
+  compareAtPrice: product.compareAtPrice ?? null,
+  stockAvailable: product.stockAvailable,
+  image: product.images[0] ? { url: product.images[0].url, alt: product.images[0].alt } : null,
+});
+
+/** What `ProductSummaryFields` selects. */
+type ProductSummaryFields = Omit<ProductSummary, "image"> & { images: { url: string; alt: string }[] };
+
 /** Status for a GraphQL error without one: the catalog answered, but not usefully. */
 const BAD_GATEWAY = 502;
 
@@ -67,6 +98,13 @@ export const createCatalogClient = (send: GraphqlTransport, toError: (problem: P
     products: async (categorySlug?: string): Promise<Product[]> =>
       (await run<{ products: Product[] }>("Products", { categorySlug: categorySlug ?? null, first: CATALOG_PAGE_SIZE }))
         .products,
+    productSummaries: async (categorySlug?: string): Promise<ProductSummary[]> =>
+      (
+        await run<{ products: ProductSummaryFields[] }>("ProductSummaries", {
+          categorySlug: categorySlug ?? null,
+          first: CATALOG_PAGE_SIZE,
+        })
+      ).products.map(toProductSummary),
     productBySlug: async (slug: string): Promise<Product | null> =>
       (await run<{ product: Product | null }>("Product", { slug })).product,
     productsByIds,

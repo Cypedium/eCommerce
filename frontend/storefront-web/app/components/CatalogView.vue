@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { Category, Product } from "@shop/shared";
+import type { Category, ProductSummary } from "@shop/shared";
 import { searchProducts } from "../utils/catalog";
 
 const props = defineProps<{
   heading: string;
   intro: string;
-  products: Product[];
+  products: ProductSummary[];
   categories: Category[];
   activeSlug?: string;
 }>();

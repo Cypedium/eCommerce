@@ -1,4 +1,4 @@
-import { toDecimalString, type Product } from "@shop/shared";
+import { toDecimalString, type Product, type ProductSummary } from "@shop/shared";
 
 export const LOW_STOCK_THRESHOLD = 5;
 const META_DESCRIPTION_MAX = 155;
@@ -37,7 +37,7 @@ export const productJsonLd = (product: Product, siteUrl: string) => ({
   },
 });
 
-export const itemListJsonLd = (products: Product[], siteUrl: string) => ({
+export const itemListJsonLd = (products: Pick<ProductSummary, "slug" | "name">[], siteUrl: string) => ({
   "@context": "https://schema.org",
   "@type": "ItemList",
   itemListElement: products.map((product, index) => ({
@@ -56,7 +56,7 @@ const normalize = (text: string): string =>
   text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 /** Products whose name, description or article number contain every word of the query. */
-export const searchProducts = (products: Product[], query: string): Product[] => {
+export const searchProducts = <T extends Pick<ProductSummary, "name" | "description" | "sku">>(products: T[], query: string): T[] => {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return products;
   return products.filter((product) => {

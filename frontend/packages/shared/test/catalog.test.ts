@@ -47,6 +47,45 @@ describe("catalog client", () => {
     expect(sent().variables).toEqual({ categorySlug: null, first: CATALOG_PAGE_SIZE });
   });
 
+  it("reads product summaries: only what a card needs, whatever the catalog sends", async () => {
+    const full = {
+      id: "p1",
+      slug: "mug",
+      sku: "MUG",
+      name: "Mug",
+      description: "A mug",
+      stockAvailable: 3,
+      price: { amount: 19900, currency: "SEK" },
+      images: [
+        { url: "/a.jpg", alt: "A", credit: { creator: "C", license: "CC BY", licenseUrl: "l", sourceUrl: "s" } },
+        { url: "/b.jpg", alt: "B" },
+      ],
+      attributes: [{ name: "Material", value: "Stoneware" }],
+      categories: [{ id: "c1", slug: "kitchen", name: "Kitchen" }],
+    };
+    const { client, sent } = setup({ data: { products: [full, { ...full, id: "p2", images: [] }] } });
+    expect(await client.productSummaries("kitchen")).toEqual([
+      {
+        id: "p1",
+        slug: "mug",
+        sku: "MUG",
+        name: "Mug",
+        description: "A mug",
+        price: { amount: 19900, currency: "SEK" },
+        compareAtPrice: null,
+        stockAvailable: 3,
+        image: { url: "/a.jpg", alt: "A" },
+      },
+      expect.objectContaining({ id: "p2", image: null }),
+    ]);
+    expect(sent()).toMatchObject({
+      operationName: "ProductSummaries",
+      variables: { categorySlug: "kitchen", first: CATALOG_PAGE_SIZE },
+    });
+    expect(sent().query).toContain("images { url alt }");
+    expect(sent().query).not.toMatch(/credit|attributes|categories/);
+  });
+
   it("reads products by slug, by ID and the categories", async () => {
     const bySlug = setup({ data: { product: null } });
     expect(await bySlug.client.productBySlug("mug")).toBeNull();

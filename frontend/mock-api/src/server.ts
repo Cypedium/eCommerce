@@ -216,7 +216,9 @@ export const createMockApi = (options: MockApiOptions) => {
     const variables = (body.variables ?? {}) as Record<string, unknown>;
     // A stub: dispatches on operationName instead of parsing the query.
     switch (body.operationName) {
+      // ProductSummaries selects fewer fields; a stub returns them all and the client keeps what it needs.
       case "Products":
+      case "ProductSummaries":
         return { products: store.listProducts(variables.categorySlug as string | undefined, Number(variables.first ?? 50)) };
       case "Product":
         return { product: store.getProductBySlug(String(variables.slug ?? "")) };

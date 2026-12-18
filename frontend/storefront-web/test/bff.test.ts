@@ -1,4 +1,4 @@
-import type { Cart, Product, SessionUser } from "@shop/shared";
+import type { Cart, Product, ProductSummary, SessionUser } from "@shop/shared";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ADA,
@@ -7,6 +7,7 @@ import {
   createBrowser,
   installNitroGlobals,
   ISSUER,
+  product,
   resetUpstream,
   sessionRecords,
   SITE,
@@ -151,11 +152,44 @@ describe("BFF token refresh", () => {
 
 describe("BFF catalog", () => {
   it("reads the catalog with the BFF's own client-credentials token when signed out", async () => {
-    const products = await browser.readJson<Product[]>(await browser.request("GET", "/api/catalog/products?category=kitchen"));
+    const products = await browser.readJson<ProductSummary[]>(await browser.request("GET", "/api/catalog/products?category=kitchen"));
     expect(products.map((item) => item.id)).toEqual(["p1", "p2"]);
     const graphqlCall = upstream.calls.find((call) => call.url.endsWith("/catalog/graphql"));
     expect(graphqlCall?.authorization).toMatch(/^Bearer access-/);
-    expect(graphqlCall?.body).toMatchObject({ operationName: "Products", variables: { categorySlug: "kitchen" } });
+    expect(graphqlCall?.body).toMatchObject({ operationName: "ProductSummaries", variables: { categorySlug: "kitchen" } });
+  });
+
+  it("lists product summaries, without attributes, categories or photo credits", async () => {
+    upstream.products = [
+      {
+        ...product("p1"),
+        images: [{ url: "/p1.jpg", alt: "P1", credit: { creator: "C", license: "CC BY", licenseUrl: "l", sourceUrl: "s" } }],
+        attributes: [{ name: "Material", value: "Steel" }],
+        categories: [{ id: "c1", slug: "kitchen", name: "Kitchen" }],
+      },
+    ];
+    const [summary] = await browser.readJson<ProductSummary[]>(await browser.request("GET", "/api/catalog/products"));
+    expect(summary).toEqual({
+      id: "p1",
+      slug: "p1",
+      sku: "P1",
+      name: "Product p1",
+      description: "",
+      price: { amount: 10000, currency: "SEK" },
+      compareAtPrice: null,
+      stockAvailable: 10,
+      image: { url: "/p1.jpg", alt: "P1" },
+    });
+  });
+
+  it("lists whole products with ?view=full, cached apart from the summaries", async () => {
+    await browser.request("GET", "/api/catalog/products");
+    const full = await browser.readJson<Product[]>(await browser.request("GET", "/api/catalog/products?view=full"));
+    expect(full[0]).toHaveProperty("attributes");
+    expect(full[0]).toHaveProperty("images");
+    await browser.request("GET", "/api/catalog/products?view=full");
+    const operations = upstream.calls.filter((call) => call.url.endsWith("/catalog/graphql")).map((call) => (call.body as { operationName: string }).operationName);
+    expect(operations).toEqual(["ProductSummaries", "Products"]);
   });
 
   it("uses the BFF's own token even when signed in, so one cached answer serves everyone", async () => {
@@ -176,8 +210,8 @@ describe("BFF catalog", () => {
     await browser.request("GET", "/api/catalog/products/p1");
     const operations = upstream.calls.filter((call) => call.url.endsWith("/catalog/graphql")).map((call) => call.body);
     expect(operations).toEqual([
-      expect.objectContaining({ operationName: "Products", variables: expect.objectContaining({ categorySlug: null }) }),
-      expect.objectContaining({ operationName: "Products", variables: expect.objectContaining({ categorySlug: "kitchen" }) }),
+      expect.objectContaining({ operationName: "ProductSummaries", variables: expect.objectContaining({ categorySlug: null }) }),
+      expect.objectContaining({ operationName: "ProductSummaries", variables: expect.objectContaining({ categorySlug: "kitchen" }) }),
       expect.objectContaining({ operationName: "Product", variables: { slug: "p1" } }),
     ]);
   });

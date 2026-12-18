@@ -46,6 +46,7 @@ export const createBackend = (config: BackendConfig, accessToken: string, fetchI
   return {
     // Catalog reads only: the BFF never changes the catalog.
     products: catalog.products,
+    productSummaries: catalog.productSummaries,
     product: catalog.productBySlug,
     productsByIds: catalog.productsByIds,
     categories: catalog.categories,

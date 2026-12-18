@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { Product } from "@shop/shared";
+import type { ProductSummary } from "@shop/shared";
 import { useFavoritesStore } from "../stores/favorites";
 
 useSeoMeta({ title: "Favorites", robots: "noindex" });
 
 const favorites = useFavoritesStore();
-const { data: products, error } = await useFetch<Product[]>("/api/catalog/products", { key: "products-all" });
+const { data: products, error } = await useFetch<ProductSummary[]>("/api/catalog/products", { key: "products-all" });
 
 // Keep the order the shopper saved them in; products removed from the catalog drop out.
 const saved = computed(() => {

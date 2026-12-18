@@ -37,6 +37,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import se.aurellgoods.testsupport.Containers;
+
 /**
  * Postgres and Kafka shared by both payment ITs (started once, removed by Testcontainers when the JVM ends), plus
  * shopper tokens and helpers for sending saga events and calling the API.
@@ -44,17 +46,16 @@ import tools.jackson.databind.json.JsonMapper;
 abstract class PaymentITSupport {
 
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
 
     static final String RETURN_URL = "http://localhost:3000/checkout/return";
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
 
     static {
-        POSTGRES.start();
-        KAFKA.start();
+        Containers.start(POSTGRES, KAFKA);
         try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(new NewTopic("order.placed", 1, (short) 1),
                     new NewTopic("inventory.stock-reserved", 1, (short) 1))).all().get();

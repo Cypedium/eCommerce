@@ -53,8 +53,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.web.client.RestClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -64,12 +62,12 @@ import se.aurellgoods.contracts.inventory.v1.ReserveStockRequest;
 import se.aurellgoods.contracts.inventory.v1.ReserveStockResponse;
 import se.aurellgoods.contracts.inventory.v1.StockLine;
 import se.aurellgoods.inventory.reservation.ReservationExpiryJob;
+import se.aurellgoods.testsupport.Containers;
 
 /**
  * The whole service against real Postgres and Kafka: gRPC over a real channel with order-service, customer and
  * storefront tokens, the admin REST API, saga events in the outbox, payment events from Kafka, and expiry.
  */
-@Testcontainers
 @DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "spring.grpc.server.port=0",
@@ -79,13 +77,15 @@ import se.aurellgoods.inventory.reservation.ReservationExpiryJob;
 })
 class InventoryServiceIT {
 
-    @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
+
+    static {
+        Containers.start(POSTGRES, KAFKA);
+    }
 
     private static final AtomicInteger GRPC_PORT = new AtomicInteger();
     private static final Duration TIMEOUT = Duration.ofSeconds(20);

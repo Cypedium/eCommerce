@@ -23,18 +23,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.annotation.DirtiesContext;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
 import se.aurellgoods.platform.testapp.TestApplication;
+import se.aurellgoods.testsupport.Containers;
 
 /**
  * A listener that keeps failing gets its record again, past Spring Kafka's default ten attempts, and the records behind
  * it on the partition wait their turn. Each failed attempt is logged with its cause. Short intervals keep the test
  * fast; the defaults are checked in KafkaRetryTest.
  */
-@Testcontainers
 @DirtiesContext
 @ExtendWith(OutputCaptureExtension.class)
 @Import(KafkaRetryIT.FlakyListener.class)
@@ -48,9 +46,12 @@ import se.aurellgoods.platform.testapp.TestApplication;
 })
 class KafkaRetryIT {
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
+
+    static {
+        Containers.start(KAFKA);
+    }
 
     private static final String TOPIC = "platform.retry-test";
     private static final int FAILURES = 15;

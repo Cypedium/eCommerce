@@ -19,18 +19,16 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import se.aurellgoods.platform.testapp.TestApplication;
+import se.aurellgoods.testsupport.Containers;
 
 /**
  * The relay's wake-up after commit. The poll interval is one hour, so an event that is published within seconds can
  * only have been sent because its transaction's commit woke the relay.
  */
-@Testcontainers
 @DirtiesContext
 @SpringBootTest(classes = TestApplication.class, webEnvironment = WebEnvironment.NONE, properties = {
         "spring.autoconfigure.exclude=",
@@ -38,13 +36,15 @@ import se.aurellgoods.platform.testapp.TestApplication;
 })
 class OutboxWakeUpIT {
 
-    @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
+
+    static {
+        Containers.start(POSTGRES, KAFKA);
+    }
 
     private static final Duration WAKE_UP_TIMEOUT = Duration.ofSeconds(10);
 

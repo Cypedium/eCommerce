@@ -35,16 +35,14 @@ import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import se.aurellgoods.platform.testapp.TestApplication;
+import se.aurellgoods.testsupport.Containers;
 
 /** Outbox, relay and idempotent consumer against real Postgres and Kafka (the versions in docker-compose.yml). */
-// DirtiesContext stops the relay before Testcontainers stops Postgres and Kafka (no shutdown noise).
-@Testcontainers
+// DirtiesContext stops the relay before the next test class uses the shared Postgres and Kafka.
 @DirtiesContext
 @SpringBootTest(classes = TestApplication.class, webEnvironment = WebEnvironment.NONE, properties = {
         "spring.autoconfigure.exclude=",
@@ -52,13 +50,15 @@ import se.aurellgoods.platform.testapp.TestApplication;
 })
 class OutboxIT {
 
-    @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
+
+    static {
+        Containers.start(POSTGRES, KAFKA);
+    }
 
     private static final Duration RECEIVE_TIMEOUT = Duration.ofSeconds(20);
 

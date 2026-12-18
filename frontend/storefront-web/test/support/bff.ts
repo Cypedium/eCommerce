@@ -7,6 +7,7 @@ import { createApp, createRouter, toWebHandler, type EventHandler } from "h3";
 import { vi } from "vitest";
 import * as authUtils from "../../server/utils/auth";
 import * as cartUtils from "../../server/utils/cart";
+import * as catalogUtils from "../../server/utils/catalog";
 import * as sessionUtils from "../../server/utils/session";
 
 export const SITE = "http://shop.test";
@@ -82,6 +83,8 @@ export interface Upstream {
   codes: Map<string, { user: FakeUser; nonce: string }>;
   /** Seconds until each newly issued access token expires. */
   tokenTtlS: number;
+  /** Delay before the identity provider answers a token request, so parallel requests really overlap. */
+  tokenDelayMs: number;
   issued: number;
 }
 
@@ -93,6 +96,7 @@ export const upstream: Upstream = {
   revokedRefreshTokens: new Set(),
   codes: new Map(),
   tokenTtlS: 300,
+  tokenDelayMs: 0,
   issued: 0,
 };
 
@@ -222,7 +226,10 @@ const fakeFetch = async (input: string | URL | Request, init: RequestInit = {}):
   const form = raw instanceof URLSearchParams ? raw : new URLSearchParams();
   const body = typeof raw === "string" ? (JSON.parse(raw) as Record<string, unknown>) : {};
   upstream.calls.push({ method, url: url.toString(), authorization: headers.authorization, body: typeof raw === "string" ? body : undefined });
-  if (url.origin === ISSUER) return handleIdp(url, form);
+  if (url.origin === ISSUER) {
+    if (upstream.tokenDelayMs > 0 && url.pathname === "/token") await new Promise((resolve) => setTimeout(resolve, upstream.tokenDelayMs));
+    return handleIdp(url, form);
+  }
   if (url.origin === API) return handleApi(method, url, (headers.authorization ?? "").replace(/^Bearer /, ""), body);
   throw new Error(`Unexpected fetch to ${url}`);
 };
@@ -252,12 +259,13 @@ export const installNitroGlobals = () => {
   vi.stubGlobal("useRuntimeConfig", () => runtimeConfig);
   vi.stubGlobal("useStorage", useStorage);
   vi.stubGlobal("fetch", fakeFetch);
-  for (const [name, value] of Object.entries({ ...authUtils, ...cartUtils, ...sessionUtils })) vi.stubGlobal(name, value);
+  for (const [name, value] of Object.entries({ ...authUtils, ...cartUtils, ...catalogUtils, ...sessionUtils })) vi.stubGlobal(name, value);
 };
 
-/** Resets the fake services and storage between tests. */
+/** Resets the fake services, storage, catalog cache and the BFF's token between tests. */
 export const resetUpstream = (products: Product[] = [product("p1"), product("p2", 25000)]) => {
   stores.clear();
+  catalogUtils.resetCatalog();
   Object.assign(upstream, {
     products,
     carts: new Map(),
@@ -266,6 +274,7 @@ export const resetUpstream = (products: Product[] = [product("p1"), product("p2"
     revokedRefreshTokens: new Set(),
     codes: new Map(),
     tokenTtlS: 300,
+    tokenDelayMs: 0,
   });
 };
 

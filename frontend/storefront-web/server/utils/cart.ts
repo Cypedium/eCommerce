@@ -23,8 +23,8 @@ export const withCart = async (
   const session = await loadSession(event);
   forGuest(session);
   await saveSession(session);
-  const catalog = await catalogBackend(event);
-  const products = await callBackend(event, () =>
+  // Not cached: the cart shows current prices and stock.
+  const products = await callCatalog(event, (catalog) =>
     catalog.productsByIds(session.record.guestCart.map((line) => line.productId)),
   );
   return priceGuestCart(session.record.guestCart, products);

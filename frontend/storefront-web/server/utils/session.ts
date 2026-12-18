@@ -71,6 +71,10 @@ export const saveSession = async (session: LoadedSession): Promise<void> => {
   await useStorage<SessionRecord>(STORAGE).setItem(session.id, session.record, { ttl: SESSION_MAX_AGE_S });
 };
 
+/** The tokens currently stored for the session, which another request may have refreshed since this one loaded it. */
+export const storedTokens = async (session: LoadedSession): Promise<TokenSet | undefined> =>
+  (await useStorage<SessionRecord>(STORAGE).getItem(session.id))?.tokens;
+
 /** Moves the record to a new key after sign-in, so a session ID planted before sign-in is worthless (session fixation). */
 export const rotateSession = async (event: H3Event, record: SessionRecord): Promise<LoadedSession> => {
   const current = await loadSession(event);

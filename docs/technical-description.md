@@ -220,6 +220,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled |
 | Reservation expiry | inventory-service | Every 30 s: reservations past `expires_at` (15 min) |
 | Outbox relay | Every publishing service | Woken by each commit that wrote an event, so events leave at once; also polls every 500 ms to catch rows a wake-up missed (another pod held the lock, or a pod died before sending). Published rows are deleted after 7 days. |
+| Processed event cleanup | Every service with a database | Hourly, in every pod: deletes idempotency records (`platform.processed_event`) older than 30 days, in batches. 30 days is longer than Kafka keeps a record (7 days), so no duplicate can arrive after its ID is gone. |
 
 ### What happens when something is down
 

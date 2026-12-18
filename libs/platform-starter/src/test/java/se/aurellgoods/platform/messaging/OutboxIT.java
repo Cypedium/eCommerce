@@ -69,6 +69,9 @@ class OutboxIT {
     private OutboxRelay relay;
 
     @Autowired
+    private ProcessedEventCleanup processedEventCleanup;
+
+    @Autowired
     private IdempotentConsumer idempotentConsumer;
 
     @Autowired
@@ -202,6 +205,30 @@ class OutboxIT {
     }
 
     @Test
+    void processedEventCleanupDeletesExpiredIdsInBatchesAndKeepsRecentOnes() {
+        String consumer = "test.cleanup." + UUID.randomUUID();
+        List<UUID> expired = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            expired.add(insertProcessed(consumer, Instant.now().minus(Duration.ofDays(31))));
+        }
+        UUID recent = insertProcessed(consumer, Instant.now().minus(Duration.ofDays(29)));
+        ProcessedEventCleanup cleanup = new ProcessedEventCleanup(dataSource,
+                new ProcessedEventProperties(Duration.ofDays(30), Duration.ofHours(1), 2), Clock.systemUTC());
+
+        assertThat(cleanup.cleanup()).as("three statements of at most two rows").isGreaterThanOrEqualTo(5);
+
+        assertThat(jdbc.queryForObject("select count(*) from platform.processed_event where consumer = ?", Integer.class,
+                consumer)).isEqualTo(1);
+        assertThat(runOnceInTransaction(consumer, recent, () -> { })).as("a recent duplicate is still caught").isFalse();
+        assertThat(runOnceInTransaction(consumer, expired.getFirst(), () -> { })).isTrue();
+    }
+
+    @Test
+    void processedEventCleanupRunsInEveryServiceWithADatabase() {
+        assertThat(processedEventCleanup.isRunning()).isTrue();
+    }
+
+    @Test
     void idempotentConsumerRunsEachEventOncePerConsumer() {
         UUID eventId = UUID.randomUUID();
         AtomicInteger runs = new AtomicInteger();
@@ -242,7 +269,7 @@ class OutboxIT {
         assertThat(jdbc.queryForList("select script from public.flyway_schema_history where success and type = 'SQL'", String.class))
                 .containsExactly("V1__test_orders.sql");
         assertThat(jdbc.queryForList("select script from platform.flyway_schema_history where success and type = 'SQL'", String.class))
-                .containsExactly("V1__outbox_and_processed_events.sql");
+                .containsExactly("V1__outbox_and_processed_events.sql", "V2__processed_event_cleanup_index.sql");
     }
 
     private boolean runOnceInTransaction(String consumer, UUID eventId, Runnable handler) {
@@ -256,6 +283,13 @@ class OutboxIT {
 
     private Timestamp publishedAt(UUID eventId) {
         return jdbc.queryForObject("select published_at from platform.outbox where id = ?", Timestamp.class, eventId);
+    }
+
+    private UUID insertProcessed(String consumer, Instant processedAt) {
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("insert into platform.processed_event (consumer, event_id, processed_at) values (?, ?, ?)",
+                consumer, eventId, Timestamp.from(processedAt));
+        return eventId;
     }
 
     private UUID insertRow(Instant publishedAt) {

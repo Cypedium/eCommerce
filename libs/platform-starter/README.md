@@ -22,7 +22,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Errors | `@RestControllerAdvice` returns problem details. Bean Validation failures give 400 with `errors: [{field, message}]` and no rejected values. `@PreAuthorize` denials give 403. Anything unexpected gives 500 with a fixed message (the exception is logged, not returned). |
 | Health probes | Actuator is included. `/actuator/health/**` needs no token only when it is served on a separate `management.server.port`. Everything else, including health on the application port, needs a token. |
 | Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
-| Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. |
+| Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. Processed event IDs are kept for 30 days, then deleted every hour in batches (`ProcessedEventCleanup`, in every pod), so the table stops growing. Keep the retention longer than the Kafka topics' retention (Kafka's default is 7 days): a duplicate can only arrive while its record is still in Kafka. |
 | Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. The commit wakes the relay in the same pod, so the event leaves at once instead of at the next poll. |
 | Virtual threads | `spring.threads.virtual.enabled` defaults to `true`: requests, `@Scheduled` jobs and Kafka and RabbitMQ listeners run on virtual threads, so requests waiting on the database, HTTP or gRPC no longer use up a fixed thread pool. The database pool (Hikari, 10 connections by default) still limits concurrent queries. Set by `PlatformDefaults` as a default property, so a service can turn it off. |
 | Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
@@ -41,6 +41,9 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.outbox.send-timeout` | `10s` | Wait for Kafka acknowledgements before rolling back and retrying. |
 | `platform.outbox.retention` | `7d` | Keep published rows this long. |
 | `platform.outbox.cleanup-interval` | `1h` | How often old published rows are deleted. |
+| `platform.processed-events.retention` | `30d` | Keep processed event IDs this long. Must exceed the Kafka topics' retention. |
+| `platform.processed-events.cleanup-interval` | `1h` | How often expired IDs are deleted. |
+| `platform.processed-events.batch-size` | `10000` | Rows per delete statement, so a cleanup never holds a long lock. |
 | `platform.kafka.retry.initial-interval` | `1s` | Wait before a failed record's second attempt. |
 | `platform.kafka.retry.multiplier` | `2.0` | Factor applied to the wait after each failure. |
 | `platform.kafka.retry.max-interval` | `1m` | Longest wait between attempts. Keep it well below `max.poll.interval.ms` (5 min), or Kafka moves the partition to another pod. |
@@ -115,7 +118,7 @@ Every bean backs off if the service defines its own:
 - events for one key arrive in order
 - only the pod holding the lock publishes
 - an event Kafka never acknowledges stays pending and is sent later
-- cleanup, idempotent consumers, and separate migration histories
+- cleanup of published outbox rows and of expired processed event IDs (in batches, keeping recent ones), idempotent consumers, and separate migration histories
 
 `OutboxWakeUpIT` sets the poll interval to one hour and checks that committed events are still sent within seconds: one event, several in one transaction, and a nested `REQUIRES_NEW` transaction that commits before its outer one.
 

@@ -52,6 +52,17 @@ export interface Product {
   stockAvailable: number;
 }
 
+/**
+ * What a product list needs: cards, search, favorites and the JSON-LD item list. About half the size of a `Product`:
+ * no attributes, categories or photo credits, and only the first image.
+ */
+export type ProductSummary = Pick<
+  Product,
+  "id" | "slug" | "sku" | "name" | "description" | "price" | "compareAtPrice" | "stockAvailable"
+> & {
+  image: { url: string; alt: string } | null;
+};
+
 /** Admin create/update payload for catalog-service (GraphQL ProductInput). */
 export interface ProductInput {
   slug: string;

@@ -176,6 +176,7 @@ const handleApi = (method: string, url: URL, token: string, body: Record<string,
     const variables = (body.variables ?? {}) as Record<string, unknown>;
     switch (body.operationName) {
       case "Products":
+      case "ProductSummaries":
         return json({ data: { products: upstream.products } });
       case "Product":
         return json({ data: { product: upstream.products.find((item) => item.slug === variables.slug) ?? null } });

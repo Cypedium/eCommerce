@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Category, Product } from "@shop/shared";
+import type { Category, ProductSummary } from "@shop/shared";
 import { itemListJsonLd, toJsonLd } from "../../utils/catalog";
 
 const route = useRoute();
@@ -7,7 +7,7 @@ const slug = String(route.params.slug);
 const { siteUrl } = useRuntimeConfig().public;
 
 const [{ data: products }, { data: categories }] = await Promise.all([
-  useFetch<Product[]>("/api/catalog/products", { query: { category: slug }, key: `products-${slug}` }),
+  useFetch<ProductSummary[]>("/api/catalog/products", { query: { category: slug }, key: `products-${slug}` }),
   useFetch<Category[]>("/api/catalog/categories", { key: "categories" }),
 ]);
 

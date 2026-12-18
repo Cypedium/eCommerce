@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { discountPercent, type Product } from "@shop/shared";
+import { discountPercent, type ProductSummary } from "@shop/shared";
 import { stockLabel } from "../utils/catalog";
 
-const props = defineProps<{ product: Product }>();
+const props = defineProps<{ product: ProductSummary }>();
 
 const discount = computed(() => discountPercent(props.product.price, props.product.compareAtPrice));
 </script>
@@ -12,9 +12,9 @@ const discount = computed(() => discountPercent(props.product.price, props.produ
     <div class="product-card-media">
       <NuxtLink :to="`/products/${product.slug}`" class="product-card-link">
         <img
-          v-if="product.images[0]"
-          :src="product.images[0].url"
-          :alt="product.images[0].alt"
+          v-if="product.image"
+          :src="product.image.url"
+          :alt="product.image.alt"
           width="600"
           height="720"
           loading="lazy"

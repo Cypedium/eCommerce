@@ -50,7 +50,7 @@ Consumer group `order-service`. Duplicates are skipped by `event-id`. Malformed 
 
 ## Calls to other services
 
-order-service uses its own client-credentials token (`order-service` client, scopes `catalog.read` and `inventory.reserve`), never the shopper's. The token is cached until shortly before it expires.
+order-service uses its own client-credentials token (`order-service` client, scopes `catalog.read` and `inventory.reserve`), never the shopper's. The token and the HTTP client come from platform-starter's `ServiceToken` and `ServiceRestClients`; the token is cached until shortly before it expires.
 
 | Service | Protocol | Used for | Timeout |
 | --- | --- | --- | --- |

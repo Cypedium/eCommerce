@@ -1,6 +1,6 @@
 # platform-starter
 
-Shared Spring Boot auto-configuration for every Java service. Add the dependency and a service gets the security, error-handling and reliability rules from [CLAUDE.md](../../CLAUDE.md) §6–8 without copying code. Decisions: [ADR 0002](../../docs/adr/0002-outbox-events-and-health-probes.md).
+Shared Spring Boot auto-configuration for every Java service. Add the dependency and a service gets the security, error-handling and reliability rules from [CLAUDE.md](../../CLAUDE.md) §6–8 without copying code. Decisions: [ADR 0002](../../docs/adr/0002-outbox-events-and-health-probes.md), [ADR 0007](../../docs/adr/0007-kafka-listener-retries.md).
 
 ```xml
 <dependency>
@@ -24,6 +24,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
 | Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. |
 | Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. |
+| Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
 
 ## Configuration
 
@@ -38,6 +39,9 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.outbox.send-timeout` | `10s` | Wait for Kafka acknowledgements before rolling back and retrying. |
 | `platform.outbox.retention` | `7d` | Keep published rows this long. |
 | `platform.outbox.cleanup-interval` | `1h` | How often old published rows are deleted. |
+| `platform.kafka.retry.initial-interval` | `1s` | Wait before a failed record's second attempt. |
+| `platform.kafka.retry.multiplier` | `2.0` | Factor applied to the wait after each failure. |
+| `platform.kafka.retry.max-interval` | `1m` | Longest wait between attempts. Keep it well below `max.poll.interval.ms` (5 min), or Kafka moves the partition to another pod. |
 
 Recommended for every service, so Kubernetes can probe it without a token:
 
@@ -81,6 +85,8 @@ public void on(ConsumerRecord<String, String> record) {
 
 Each Kafka record carries the aggregate ID as key, the JSON payload as value, and the headers `event-id`, `event-type` and `occurred-at`.
 
+A listener throws only for failures that can heal, such as the database or a broker being down: the record is then retried until it succeeds. It validates the event first and logs and skips a malformed one, and treats an event for an unknown aggregate as a no-op. A record that always fails would block its partition.
+
 ## Overriding
 
 Every bean backs off if the service defines its own:
@@ -88,11 +94,11 @@ Every bean backs off if the service defines its own:
 - `SecurityFilterChain`: for a different rule, such as payment-service's Klarna webhook, which must verify the provider's signature instead of a token.
 - `JwtDecoder`, `PlatformJwtAuthenticationConverter`.
 - Any `ResponseEntityExceptionHandler` replaces `PlatformExceptionHandler`.
+- Any Kafka `CommonErrorHandler` replaces the backoff handler.
 
 ## Not yet included
 
 - Avro payloads and a schema registry. Events are JSON until then (ADR 0002).
-- Kafka listener error handling (retries, dead-letter topics). It comes with the first consumer.
 - Client-credentials tokens for service-to-service calls and the gRPC auth interceptor. They come with inventory-service.
 - Tracing. The OpenTelemetry Java agent is attached to the container image, so no code is needed here.
 
@@ -108,3 +114,5 @@ Every bean backs off if the service defines its own:
 - only the pod holding the lock publishes
 - an event Kafka never acknowledges stays pending and is sent later
 - cleanup, idempotent consumers, and separate migration histories
+
+`KafkaRetryIT` runs Kafka alone: a listener that fails 15 times, more than spring-kafka's default ten attempts, still gets its record, the next record on the partition waits for it, and each attempt is logged with its cause. `KafkaRetryTest` checks the default schedule, the properties and the back-off rules without Docker.

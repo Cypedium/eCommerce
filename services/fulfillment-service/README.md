@@ -24,7 +24,7 @@ Unknown job IDs give 404. Claims are serialized by a row lock, so two workers cl
 | 4 | Kafka `fulfillment.packed` (its own event) | A `label.request` is queued on RabbitMQ for the carrier, with the address and `reply-to: label.result`. |
 | 5 | RabbitMQ `label.result` | The shipment (carrier, tracking number, links) is stored and `fulfillment.shipped` goes out through the outbox. |
 
-- Steps 1 and 4 count an event as processed only once RabbitMQ has confirmed the work item. If RabbitMQ is down, the Kafka record is retried with backoff (1 s, doubling, at most 1 min apart) and never skipped.
+- Steps 1 and 4 count an event as processed only once RabbitMQ has confirmed the work item. If RabbitMQ is down, the Kafka record is retried with backoff (1 s, doubling, at most 1 min apart) and never skipped. The backoff comes from platform-starter ([ADR 0007](../../docs/adr/0007-kafka-listener-retries.md)).
 - A paid order that order-service already shows as `CANCELLED` or `PAYMENT_FAILED` gets no pick job. The case is logged as an error for an admin to refund (refunds are P2).
 - Each order has at most one pick job and one shipment. Duplicate events and messages change nothing.
 

@@ -59,6 +59,8 @@ management:
 platform:
   security:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
+  service-client:
+    read-timeout: 5s  # order-service and catalog-service; nobody is waiting on a pick job
 
 fulfillment:
   order-service-url: ${ORDER_SERVICE_URL:http://localhost:8103}

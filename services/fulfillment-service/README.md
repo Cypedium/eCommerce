@@ -12,7 +12,7 @@ Contract: [libs/contracts/openapi/fulfillment-service.v1.yaml](../../libs/contra
 | `POST /v1/pick-jobs/{jobId}/claim` | `warehouse` | `OPEN` → `CLAIMED` by the caller. Claiming your own job again returns it. 409 if someone else holds it or it is packed. |
 | `POST /v1/pick-jobs/{jobId}/packed` | `warehouse` | `CLAIMED` by the caller → `PACKED`, and `fulfillment.packed` is published. Packing a packed job again returns it and publishes nothing. 409 if the caller has not claimed it. |
 
-Unknown job IDs give 404. Claims are serialized by a row lock, so two workers clicking at once get one 200 and one 409.
+Unknown job IDs, and IDs that are not UUIDs, give 404; the role is checked first, so a wrong role is always 403. Claims are serialized by a row lock, so two workers clicking at once get one 200 and one 409.
 
 ## Flow
 

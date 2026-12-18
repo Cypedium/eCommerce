@@ -3,6 +3,7 @@ import { formatMoney, type Product } from "@shop/shared";
 import { onMounted, ref } from "vue";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
+import { categoryNames } from "../utils/product-form";
 
 const LOW_STOCK = 5;
 
@@ -45,7 +46,7 @@ onMounted(async () => {
         <tr v-for="product in products" :key="product.id">
           <td><RouterLink :to="`/products/${product.id}`">{{ product.name }}</RouterLink></td>
           <td>{{ product.sku }}</td>
-          <td>{{ product.categories.map((category) => category.name).join(", ") }}</td>
+          <td>{{ categoryNames(product) }}</td>
           <td class="numeric">{{ formatMoney(product.price) }}</td>
           <td class="numeric">
             <span :class="{ 'text-danger': product.stockAvailable <= LOW_STOCK }">{{ product.stockAvailable }}</span>

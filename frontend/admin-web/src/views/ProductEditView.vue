@@ -102,13 +102,19 @@ const saveStock = async () => {
 
 const addAttribute = () => form.attributes.push({ name: "", value: "" });
 const removeAttribute = (index: number) => form.attributes.splice(index, 1);
+const heading = computed(() => (productId.value ? `Edit ${product.value?.name ?? "product"}` : "New product"));
+const submitLabel = computed(() => {
+  if (saving.value) return "Saving…";
+  return productId.value ? "Save product" : "Create product";
+});
+
 const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field}-error` : undefined);
 </script>
 
 <template>
   <section>
     <RouterLink to="/products" class="back-link">← All products</RouterLink>
-    <h1>{{ productId ? `Edit ${product?.name ?? "product"}` : "New product" }}</h1>
+    <h1>{{ heading }}</h1>
     <p v-if="loading" role="status">Loading…</p>
     <template v-else>
       <form class="panel form" novalidate @submit.prevent="save">
@@ -177,7 +183,7 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
 
         <p v-if="failure" class="alert alert-danger" role="alert">{{ failure }}</p>
         <p v-if="message" class="alert alert-success" role="status">{{ message }}</p>
-        <button type="submit" class="button" :disabled="saving">{{ saving ? "Saving…" : productId ? "Save product" : "Create product" }}</button>
+        <button type="submit" class="button" :disabled="saving">{{ submitLabel }}</button>
       </form>
 
       <form v-if="product" class="panel form" novalidate @submit.prevent="saveStock">

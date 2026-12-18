@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { activeCredit, emptyForm, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
+import { activeCredit, categoryNames, emptyForm, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
 
 const product: Product = {
   id: "p1",
@@ -77,5 +77,16 @@ describe("product form", () => {
   it("requires alt text when there is an image", () => {
     const form = { ...formFromProduct(product), imageAlt: "" };
     expect(validateForm(form)).toEqual({ imageAlt: expect.any(String) });
+  });
+});
+
+describe("categoryNames", () => {
+  it("joins the category names for a table cell", () => {
+    const categories = [
+      { id: "c1", slug: "kitchen", name: "Kitchen" },
+      { id: "c2", slug: "outdoor", name: "Outdoor" },
+    ];
+    expect(categoryNames({ categories } as Product)).toBe("Kitchen, Outdoor");
+    expect(categoryNames({ categories: [] } as unknown as Product)).toBe("");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFailedStatus, isTerminalStatus, timelineSteps } from "../src/order-status.ts";
+import { isFailedStatus, isTerminalStatus, STEP_STATE_TEXT, timelineSteps } from "../src/order-status.ts";
 
 describe("order status", () => {
   it("marks earlier steps done and the current one current", () => {
@@ -20,5 +20,11 @@ describe("order status", () => {
     expect(isTerminalStatus("PACKED")).toBe(false);
     expect(isFailedStatus("PAYMENT_FAILED")).toBe(true);
     expect(isFailedStatus("SHIPPED")).toBe(false);
+  });
+});
+
+describe("STEP_STATE_TEXT", () => {
+  it("tells screen readers which steps are done and which is in progress", () => {
+    expect(STEP_STATE_TEXT).toEqual({ done: "(done)", current: "(in progress)", upcoming: "" });
   });
 });

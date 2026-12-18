@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { timelineSteps, type OrderStatus } from "@shop/shared";
+import { STEP_STATE_TEXT, timelineSteps, type OrderStatus } from "@shop/shared";
 
 const props = defineProps<{ status: OrderStatus }>();
 const steps = computed(() => timelineSteps(props.status));
@@ -15,7 +15,7 @@ const steps = computed(() => timelineSteps(props.status));
     >
       <span class="step-dot" aria-hidden="true" />
       <span>{{ step.label }}</span>
-      <span class="visually-hidden">{{ step.state === "done" ? "(done)" : step.state === "current" ? "(in progress)" : "" }}</span>
+      <span class="visually-hidden">{{ STEP_STATE_TEXT[step.state] }}</span>
     </li>
   </ol>
 </template>

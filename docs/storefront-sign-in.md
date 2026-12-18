@@ -48,7 +48,7 @@ sequenceDiagram
     Note over Shopper,API: Shop while signed in
     Browser->>BFF: POST /api/cart/items (cookie only)
     opt Access token expires within 30 s
-        BFF->>KC: POST /token (refresh_token)
+        BFF->>KC: POST /token (refresh_token), once for parallel requests
         KC-->>BFF: New access token
     end
     BFF->>API: POST /v1/cart/items (Bearer access token)
@@ -56,13 +56,17 @@ sequenceDiagram
     API-->>BFF: Cart
     BFF-->>Browser: Cart
 
-    Note over Shopper,API: Catalog for signed-out visitors
-    Browser->>BFF: GET /api/catalog/products (no sign-in)
-    BFF->>KC: POST /token (client_credentials, scope catalog.read)
-    KC-->>BFF: Service access token (cached until it expires)
-    BFF->>API: GraphQL products (Bearer service token)
-    API-->>BFF: Products
-    BFF-->>Browser: Products
+    Note over Shopper,API: Catalog (every visitor, signed in or not)
+    Browser->>BFF: GET /api/catalog/products
+    alt In the BFF's catalog cache (30 s)
+        BFF-->>Browser: Products
+    else Not cached
+        BFF->>KC: POST /token (client_credentials, scope catalog.read)
+        KC-->>BFF: Service access token (cached until it expires)
+        BFF->>API: GraphQL products (Bearer service token)
+        API-->>BFF: Products
+        BFF-->>Browser: Products
+    end
 
     Note over Shopper,API: Sign out
     Shopper->>Browser: Click "Sign out"

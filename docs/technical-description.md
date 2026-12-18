@@ -74,7 +74,7 @@ Inside a service the layers are the same everywhere: thin controllers or listene
 | From → to | Protocol | Credential | Purpose | Timeout |
 | --- | --- | --- | --- | --- |
 | Browser → storefront BFF | HTTPS | HttpOnly session cookie | All storefront traffic | — |
-| Storefront BFF → services | REST, GraphQL | Shopper's access token, or the BFF's own `catalog.read` token for signed-out visitors | Catalog, cart, checkout, orders | — |
+| Storefront BFF → services | REST, GraphQL | Shopper's access token for cart, checkout and orders; the BFF's own `catalog.read` token for every catalog read, so answers can be cached for 30 s and shared | Catalog, cart, checkout, orders | — |
 | admin-web → services | REST, GraphQL | Admin or warehouse access token | Orders, products, stock, pick queue | — |
 | order-service → catalog-service | GraphQL `productsByIds` | Client credentials, `catalog.read` | Names, prices and stock for cart and checkout | 2 s connect, 3 s read |
 | order-service → inventory-service | gRPC `ReserveStock`, `ReleaseStock` | Client credentials, `inventory.reserve` | Reserve at checkout; release on timeout | 3 s deadline |
@@ -258,7 +258,7 @@ Roles become `ROLE_<role>`, and `scope`/`scp` become `SCOPE_<scope>`. Endpoints 
 
 | Client | Type | Flow | Tokens carry |
 | --- | --- | --- | --- |
-| `storefront-web` | Confidential | Authorization Code + PKCE on the Nuxt server (BFF). The browser gets only an HttpOnly session cookie. | Shopper's roles. The BFF's own `catalog.read` token for signed-out visitors. |
+| `storefront-web` | Confidential | Authorization Code + PKCE on the Nuxt server (BFF). The browser gets only an HttpOnly session cookie. | Shopper's roles. The BFF's own `catalog.read` token for all catalog reads. |
 | `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only | `admin` or `warehouse` |
 | `order-service` | Confidential, service account only | Client credentials | `catalog.read`, `inventory.reserve` |
 | `fulfillment-service` | Confidential, service account only | Client credentials | `orders.read`, `catalog.read` |

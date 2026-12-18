@@ -1,7 +1,7 @@
 import { defineEventHandler, getQuery } from "h3";
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler((event) => {
   const { category } = getQuery(event);
-  const backend = await catalogBackend(event);
-  return callBackend(event, () => backend.products(typeof category === "string" && category ? category : undefined));
+  const slug = typeof category === "string" && category ? category : undefined;
+  return readCatalog(event, `products:${slug ?? ""}`, (catalog) => catalog.products(slug));
 });

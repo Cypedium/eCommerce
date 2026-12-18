@@ -49,7 +49,66 @@ describe("cart store", () => {
   });
 });
 
+describe("cart store: parallel requests", () => {
+  /** A $fetch whose answers the test releases one by one, in any order. */
+  const deferredFetch = () => {
+    const pending: ((value: unknown) => void)[] = [];
+    const fetchMock = vi.fn(() => new Promise((resolve) => pending.push(resolve)));
+    vi.stubGlobal("$fetch", fetchMock);
+    return { fetchMock, answer: (index: number, value: unknown) => pending[index]!(value) };
+  };
+
+  it("shares one request between callers that load at the same time", async () => {
+    const { fetchMock, answer } = deferredFetch();
+    const cart = useCartStore();
+    const both = Promise.all([cart.load(), cart.load()]);
+    answer(0, cartWith(1));
+    await both;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const again = cart.load();
+    answer(1, cartWith(1));
+    await again;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the newest answer when an older one arrives late", async () => {
+    const { answer } = deferredFetch();
+    const cart = useCartStore();
+    const first = cart.setQuantity("p1", 2);
+    const second = cart.setQuantity("p1", 3);
+    answer(1, cartWith(3));
+    await second;
+    expect(cart.pending).toBe(false);
+    answer(0, cartWith(2));
+    await first;
+    expect(cart.itemCount).toBe(3);
+  });
+
+  it("ignores the failure of a request that a newer one replaced", async () => {
+    const pending: [(value: unknown) => void, (error: unknown) => void][] = [];
+    vi.stubGlobal("$fetch", vi.fn(() => new Promise((resolve, reject) => pending.push([resolve, reject]))));
+    const cart = useCartStore();
+    const first = cart.add("p1", 1);
+    const second = cart.add("p2", 1);
+    pending[1]![0](cartWith(2));
+    await second;
+    pending[0]![1](Object.assign(new Error("x"), { data: { statusMessage: "Not enough stock" } }));
+    await expect(first).rejects.toThrow();
+    expect(cart.error).toBe("");
+    expect(cart.itemCount).toBe(2);
+  });
+});
+
 describe("session store", () => {
+  it("shares one request between callers that load at the same time", async () => {
+    const fetchMock = vi.fn(async () => ({ user: null }));
+    vi.stubGlobal("$fetch", fetchMock);
+    const session = useSessionStore();
+    await Promise.all([session.load(), session.load()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(session.loaded).toBe(true);
+  });
+
   it("loads the signed-in user and knows whether they are a shopper", async () => {
     vi.stubGlobal("$fetch", vi.fn(async () => ({ user: { sub: "a", email: "a@b", name: "A", roles: ["customer"] } })));
     const session = useSessionStore();

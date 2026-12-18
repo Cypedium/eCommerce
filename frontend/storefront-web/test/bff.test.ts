@@ -122,6 +122,18 @@ describe("BFF token refresh", () => {
     expect(upstream.issued).toBe(before + 1);
   });
 
+  it("refreshes once for parallel requests from one browser", async () => {
+    upstream.tokenTtlS = 10;
+    await browser.signIn(ANNA);
+    upstream.tokenTtlS = 300;
+    upstream.tokenDelayMs = 20;
+    const before = upstream.issued;
+    const [user, cartResponse] = await Promise.all([session(), browser.request("GET", "/api/cart")]);
+    expect(upstream.issued).toBe(before + 1);
+    expect(user).toMatchObject({ sub: ANNA.sub });
+    expect(cartResponse.status).toBe(200);
+  });
+
   it("signs out locally when the refresh token is refused", async () => {
     upstream.tokenTtlS = 10;
     await browser.signIn(ANNA);
@@ -146,11 +158,57 @@ describe("BFF catalog", () => {
     expect(graphqlCall?.body).toMatchObject({ operationName: "Products", variables: { categorySlug: "kitchen" } });
   });
 
-  it("uses the shopper's own token for catalog reads when signed in", async () => {
+  it("uses the BFF's own token even when signed in, so one cached answer serves everyone", async () => {
     await browser.signIn(ANNA);
     const shopperToken = `Bearer access-${upstream.issued}`;
     await browser.request("GET", "/api/catalog/categories");
-    expect(upstream.calls.at(-1)).toMatchObject({ authorization: shopperToken, body: { operationName: "Categories" } });
+    const graphqlCall = upstream.calls.at(-1);
+    expect(graphqlCall).toMatchObject({ body: { operationName: "Categories" } });
+    expect(graphqlCall?.authorization).toMatch(/^Bearer access-/);
+    expect(graphqlCall?.authorization).not.toBe(shopperToken);
+  });
+
+  it("answers repeated reads from the cache, per query", async () => {
+    await browser.request("GET", "/api/catalog/products");
+    await browser.request("GET", "/api/catalog/products");
+    await browser.request("GET", "/api/catalog/products?category=kitchen");
+    await browser.request("GET", "/api/catalog/products/p1");
+    await browser.request("GET", "/api/catalog/products/p1");
+    const operations = upstream.calls.filter((call) => call.url.endsWith("/catalog/graphql")).map((call) => call.body);
+    expect(operations).toEqual([
+      expect.objectContaining({ operationName: "Products", variables: expect.objectContaining({ categorySlug: null }) }),
+      expect.objectContaining({ operationName: "Products", variables: expect.objectContaining({ categorySlug: "kitchen" }) }),
+      expect.objectContaining({ operationName: "Product", variables: { slug: "p1" } }),
+    ]);
+  });
+
+  it("does not cache a missing product", async () => {
+    await browser.request("GET", "/api/catalog/products/missing");
+    upstream.products.push({ ...upstream.products[0]!, id: "missing", slug: "missing" });
+    expect((await browser.request("GET", "/api/catalog/products/missing")).status).toBe(200);
+  });
+
+  it("shares one client-credentials token between parallel first reads", async () => {
+    upstream.tokenDelayMs = 20;
+    const before = upstream.issued;
+    await Promise.all([browser.request("GET", "/api/catalog/categories"), browser.request("GET", "/api/catalog/products")]);
+    expect(upstream.issued).toBe(before + 1);
+  });
+
+  it("renews a rejected BFF token and retries, without signing the shopper out", async () => {
+    await browser.signIn(ANNA);
+    await browser.request("GET", "/api/catalog/categories");
+    upstream.rejectedTokens.add(upstream.calls.at(-1)!.authorization!.replace(/^Bearer /, ""));
+    const response = await browser.request("GET", "/api/catalog/products");
+    expect(response.status).toBe(200);
+    expect(await session()).toMatchObject({ sub: ANNA.sub });
+  });
+
+  it("retries a rejected BFF token only once", async () => {
+    upstream.rejectedTokens = { has: () => true } as unknown as Set<string>;
+    const before = upstream.issued;
+    expect((await browser.request("GET", "/api/catalog/products")).status).toBe(401);
+    expect(upstream.issued).toBe(before + 2);
   });
 
   it("returns one product, or 404 when it does not exist", async () => {

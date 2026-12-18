@@ -14,6 +14,7 @@ The shopper UI: Nuxt 4 with server-side rendering. Its Nitro server is a backend
 - **One token request at a time.** Parallel requests from one browser share one token refresh, so a rotated refresh token is never used twice. A request that loaded the session before another one refreshed it picks up the stored tokens. Parallel catalog reads share one client-credentials request, and a rejected BFF token is renewed and the call retried once, without signing the shopper out.
 - **Per request**, the signed-in check runs once, however many times a handler asks.
 - **In the browser**, the layout loads session and cart in parallel. The cart and session stores share a load in progress (the layout and the cart page ask at the same time), and the cart keeps only the newest answer, so quick quantity changes cannot be overwritten by a slow older response.
+- **Search** builds the lower-cased, accent-free text of every product once per product list (`createSearchIndex`), so a keystroke only compares strings. The filter runs 150 ms after typing pauses; clearing the box shows every product at once.
 
 ## Pages
 

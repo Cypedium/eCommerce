@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { itemListJsonLd, metaDescription, productJsonLd, searchProducts, stockLabel, toJsonLd } from "../app/utils/catalog";
+import { itemListJsonLd, metaDescription, createSearchIndex, productJsonLd, stockLabel, toJsonLd } from "../app/utils/catalog";
 import { errorMessage, errorStatus } from "../app/utils/errors";
 
 const product: Product = {
@@ -72,13 +72,21 @@ describe("catalog search", () => {
   const all = [product, pan, blanket];
 
   it("returns everything for an empty query", () => {
-    expect(searchProducts(all, "   ")).toEqual(all);
+    expect(createSearchIndex(all)("   ")).toEqual(all);
   });
 
   it("matches every word in name, description or article number, ignoring case and accents", () => {
-    expect(searchProducts(all, "IRON pan").map((p) => p.id)).toEqual(["p2"]);
-    expect(searchProducts(all, "gra")).toEqual([blanket]);
-    expect(searchProducts(all, "hom-blk")).toEqual([blanket]);
-    expect(searchProducts(all, "mug wool")).toEqual([]);
+    expect(createSearchIndex(all)("IRON pan").map((p) => p.id)).toEqual(["p2"]);
+    expect(createSearchIndex(all)("gra")).toEqual([blanket]);
+    expect(createSearchIndex(all)("hom-blk")).toEqual([blanket]);
+    expect(createSearchIndex(all)("mug wool")).toEqual([]);
+  });
+
+  it("reads each product once, however many queries follow", () => {
+    let reads = 0;
+    const counted = { ...pan, get name() { reads += 1; return pan.name; } };
+    const search = createSearchIndex([counted, blanket]);
+    for (const query of ["c", "ca", "cas", "cast"]) expect(search(query)).toEqual([counted]);
+    expect(reads).toBe(1);
   });
 });

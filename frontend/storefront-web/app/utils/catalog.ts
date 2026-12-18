@@ -55,12 +55,18 @@ export const toJsonLd = (value: unknown): string =>
 const normalize = (text: string): string =>
   text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-/** Products whose name, description or article number contain every word of the query. */
-export const searchProducts = <T extends Pick<ProductSummary, "name" | "description" | "sku">>(products: T[], query: string): T[] => {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
-  if (words.length === 0) return products;
-  return products.filter((product) => {
-    const haystack = normalize(`${product.name} ${product.description} ${product.sku}`);
-    return words.every((word) => haystack.includes(word));
-  });
+type Searchable = Pick<ProductSummary, "name" | "description" | "sku">;
+
+/**
+ * Builds the normalized search text of every product once, so each keystroke only runs `includes` instead of
+ * lower-casing and stripping accents from the whole catalog again. The answer lists the products whose name,
+ * description or article number contain every word of the query; a blank query lists them all.
+ */
+export const createSearchIndex = <T extends Searchable>(products: T[]): ((query: string) => T[]) => {
+  const entries = products.map((product) => ({ product, text: normalize(`${product.name} ${product.description} ${product.sku}`) }));
+  return (query) => {
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return products;
+    return entries.filter(({ text }) => words.every((word) => text.includes(word))).map(({ product }) => product);
+  };
 };

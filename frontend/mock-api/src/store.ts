@@ -12,7 +12,10 @@ import {
   type Product,
   type ProductImage,
   type ProductInput,
-  type ShippingAddress,
+  InvalidInput,
+  MAX_LINE_QUANTITY,
+  parseQuantity,
+  parseShippingAddress,
 } from "@shop/shared";
 import { badRequest, conflict, notFound } from "./problem.ts";
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "./seed.ts";
@@ -24,7 +27,6 @@ import { SEED_CATEGORIES, SEED_PRODUCTS } from "./seed.ts";
  */
 
 const CURRENCY = "SEK";
-const MAX_LINE_QUANTITY = 99;
 export const SAGA_TIMEOUT_MS = 15 * 60 * 1000;
 const LABEL_DELAY_MS = 3000;
 
@@ -62,36 +64,15 @@ export interface StoreOptions {
 }
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const POSTAL_CODE_PATTERN = /^[0-9]{3} ?[0-9]{2}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const validateAddress = (input: unknown): ShippingAddress => {
-  const address = (input ?? {}) as Record<string, unknown>;
-  const text = (key: string, max: number, required = true): string | undefined => {
-    const value = address[key];
-    if (value === undefined || value === "") {
-      if (required) throw badRequest(`shippingAddress.${key} is required`);
-      return undefined;
-    }
-    if (typeof value !== "string" || value.trim().length === 0 || value.length > max) {
-      throw badRequest(`shippingAddress.${key} is invalid`);
-    }
-    return value.trim();
-  };
-  const result: ShippingAddress = {
-    fullName: text("fullName", 120)!,
-    street: text("street", 200)!,
-    postalCode: text("postalCode", 6)!,
-    city: text("city", 100)!,
-    country: text("country", 2)!,
-    email: text("email", 254)!,
-  };
-  const phone = text("phone", 30, false);
-  if (phone) result.phone = phone;
-  if (!POSTAL_CODE_PATTERN.test(result.postalCode)) throw badRequest("shippingAddress.postalCode must look like 123 45");
-  if (result.country !== "SE") throw badRequest("Only shipping to Sweden (SE) is supported");
-  if (!EMAIL_PATTERN.test(result.email)) throw badRequest("shippingAddress.email is invalid");
-  return result;
+/** Runs a shared parser and answers 400 with its message when the input breaks a rule. */
+const parsed = <T>(parse: (value: unknown) => T, value: unknown): T => {
+  try {
+    return parse(value);
+  } catch (error) {
+    if (error instanceof InvalidInput) throw badRequest(error.message);
+    throw error;
+  }
 };
 
 const validateProductInput = (input: ProductInput): void => {
@@ -102,13 +83,6 @@ const validateProductInput = (input: ProductInput): void => {
     throw badRequest("priceAmount must be a non-negative integer in minor units");
   }
   if (input.currency !== CURRENCY) throw badRequest(`Only ${CURRENCY} is supported`);
-};
-
-const validateQuantity = (quantity: unknown): number => {
-  if (!Number.isInteger(quantity) || (quantity as number) < 1 || (quantity as number) > MAX_LINE_QUANTITY) {
-    throw badRequest(`quantity must be an integer from 1 to ${MAX_LINE_QUANTITY}`);
-  }
-  return quantity as number;
 };
 
 export const createStore = (options: StoreOptions) => {
@@ -291,7 +265,7 @@ export const createStore = (options: StoreOptions) => {
     getCart,
 
     addToCart: (sub: string, productId: unknown, quantity: unknown): Cart => {
-      const qty = validateQuantity(quantity);
+      const qty = parsed(parseQuantity, quantity);
       if (typeof productId !== "string") throw badRequest("productId is required");
       requireProduct(productId);
       const cart = cartFor(sub);
@@ -300,7 +274,7 @@ export const createStore = (options: StoreOptions) => {
     },
 
     setCartQuantity: (sub: string, productId: string, quantity: unknown): Cart => {
-      const qty = validateQuantity(quantity);
+      const qty = parsed(parseQuantity, quantity);
       const cart = cartFor(sub);
       if (!cart.has(productId)) throw notFound(`Cart line ${productId}`);
       cart.set(productId, qty);
@@ -324,7 +298,7 @@ export const createStore = (options: StoreOptions) => {
         const order = requireOrder(previous);
         return { order, nextAction: paymentAction(order.id, returnUrl) };
       }
-      const address = validateAddress(shippingAddress);
+      const address = parsed(parseShippingAddress, shippingAddress);
       const cart = getCart(customer.sub);
       if (cart.lines.length === 0) throw badRequest("The cart is empty");
 

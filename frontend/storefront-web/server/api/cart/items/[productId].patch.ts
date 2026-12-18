@@ -1,10 +1,10 @@
-import { defineEventHandler, getRouterParam, readBody } from "h3";
+import { parseSetCartQuantity } from "@shop/shared";
+import { defineEventHandler, getRouterParam } from "h3";
 import { setGuestQuantity } from "../../../lib/guest-cart";
 
 export default defineEventHandler(async (event) => {
   const productId = getRouterParam(event, "productId") ?? "";
-  const body = await readBody<{ quantity?: unknown }>(event);
-  const quantity = requireQuantity(body?.quantity);
+  const { quantity } = await readParsedBody(event, parseSetCartQuantity);
   return withCart(
     event,
     (backend) => backend.setCartQuantity(productId, quantity),

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { discountPercent, type ProductSummary } from "@shop/shared";
 import { stockLabel } from "../utils/catalog";
+import { cardImageLoading } from "../utils/images";
 
-const props = defineProps<{ product: ProductSummary }>();
+/** `position` is the card's place in the grid, counted from 0; it decides how early the photo loads. */
+const props = defineProps<{ product: ProductSummary; position?: number }>();
 
+const imageLoading = computed(() => cardImageLoading(props.position));
 const discount = computed(() => discountPercent(props.product.price, props.product.compareAtPrice));
 </script>
 
@@ -17,7 +20,9 @@ const discount = computed(() => discountPercent(props.product.price, props.produ
           :alt="product.image.alt"
           width="600"
           height="720"
-          loading="lazy"
+          :loading="imageLoading.loading"
+          :fetchpriority="imageLoading.fetchpriority"
+          decoding="async"
         />
         <h2 class="product-card-title">{{ product.name }}</h2>
       </NuxtLink>

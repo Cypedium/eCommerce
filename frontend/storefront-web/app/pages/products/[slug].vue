@@ -2,6 +2,7 @@
 import type { Product } from "@shop/shared";
 import { useCartStore } from "../../stores/cart";
 import { metaDescription, productJsonLd, productUrl, stockLabel, toJsonLd } from "../../utils/catalog";
+import { preconnectLinks } from "../../utils/images";
 
 const MAX_SELECTABLE = 10;
 
@@ -27,7 +28,7 @@ useSeoMeta({
   ogImage: current.images[0]?.url,
 });
 useHead({
-  link: [{ rel: "canonical", href: productUrl(siteUrl, current.slug) }],
+  link: [{ rel: "canonical", href: productUrl(siteUrl, current.slug) }, ...preconnectLinks([current.images[0]?.url], siteUrl)],
   script: [{ type: "application/ld+json", innerHTML: toJsonLd(productJsonLd(current, siteUrl)) }],
 });
 
@@ -48,7 +49,15 @@ const addToCart = async () => {
     <NuxtLink to="/" class="back-link">← All products</NuxtLink>
     <div class="product-layout">
       <figure v-if="product.images[0]" class="product-figure">
-        <img :src="product.images[0].url" :alt="product.images[0].alt" width="600" height="450" class="product-image" />
+        <!-- The largest paint on the page: fetched ahead of everything else. -->
+        <img
+          :src="product.images[0].url"
+          :alt="product.images[0].alt"
+          width="600"
+          height="450"
+          class="product-image"
+          fetchpriority="high"
+        />
         <PhotoCredit v-if="product.images[0].credit" :credit="product.images[0].credit" />
       </figure>
       <div>

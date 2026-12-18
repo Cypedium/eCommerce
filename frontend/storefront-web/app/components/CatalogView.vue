@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Category, ProductSummary } from "@shop/shared";
 import { searchProducts } from "../utils/catalog";
+import { preconnectLinks } from "../utils/images";
 
 const props = defineProps<{
   heading: string;
@@ -9,6 +10,9 @@ const props = defineProps<{
   categories: Category[];
   activeSlug?: string;
 }>();
+
+const { siteUrl } = useRuntimeConfig().public;
+useHead(() => ({ link: preconnectLinks(props.products.slice(0, 1).map((product) => product.image?.url), siteUrl) }));
 
 const query = ref("");
 const matches = computed(() => searchProducts(props.products, query.value));
@@ -49,8 +53,8 @@ const resultNote = computed(() => {
     <p v-if="products.length === 0">No products here yet.</p>
     <p v-else-if="matches.length === 0">No products match “{{ query.trim() }}”. Try another word.</p>
     <ul v-else class="product-grid">
-      <li v-for="product in matches" :key="product.id">
-        <ProductCard :product="product" />
+      <li v-for="(product, position) in matches" :key="product.id">
+        <ProductCard :product="product" :position="position" />
       </li>
     </ul>
   </section>

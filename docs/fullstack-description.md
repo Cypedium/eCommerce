@@ -19,7 +19,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
 | Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
-| catalog-service | ✅ GraphQL catalog on Postgres, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |
+| catalog-service | ✅ GraphQL catalog on Postgres, cursor-paged product list, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |
 | inventory-service | ✅ gRPC stock reservations (all or nothing, idempotent, 15-min expiry), admin stock API, saga events via the outbox, commit or release on payment events |
 | order-service | ✅ Redis carts priced from the catalog, idempotent checkout with gRPC stock reservation, `order.placed` via the outbox, order history, saga state from payment and fulfillment events, 15-min payment timeout |
 | payment-service | ✅ Klarna Hosted Payment Page in test mode, opened on `order.placed`; capture once both the approval and `inventory.stock-reserved` are in; status endpoint for the storefront; local payment simulator; 15-min deadline from the order |
@@ -215,7 +215,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 76%, shared 99% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 51 tests, 92% lines; `catalog-service` 25 tests, 92% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 51 tests, 92% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
 
 ## Documents
 
@@ -235,6 +235,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0006](adr/0006-fulfillment-service.md) | Fulfillment: order data, Kafka to RabbitMQ, retry and dead-letter queues, label reply, carrier simulator |
 | [ADR 0007](adr/0007-kafka-listener-retries.md) | Kafka listener retries: unlimited backoff in platform-starter, every attempt logged, no dead-letter topic |
 | [ADR 0008](adr/0008-storefront-bff-performance-and-validation.md) | Storefront: catalog cache in the BFF, product summaries, shared request validation, photo loading without `@nuxt/image` |
+| [ADR 0009](adr/0009-cursor-paging.md) | Cursor paging: catalog `productPage` connection, keyset on creation order, `Link` header for REST lists later |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |

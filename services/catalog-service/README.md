@@ -9,6 +9,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 | Operation | Who | Notes |
 | --- | --- | --- |
 | `products(categorySlug, first)` | any valid token | Ordered by creation. `first` defaults to 50 and is capped at 200. |
+| `productPage(categorySlug, first, after)` | any valid token | The same order, one page at a time: `edges { cursor node }` and `pageInfo { hasNextPage endCursor }`. Pass `endCursor` as `after` for the next page. `first` is 1–200 (default 50). The cursor is opaque and stays valid when products are added ([ADR 0009](../../docs/adr/0009-cursor-paging.md)). |
 | `product(slug)` | any valid token | `null` if unknown. |
 | `productsByIds(ids)` | any valid token | Requested order, unknown IDs skipped, at most 200 IDs. |
 | `categories` | any valid token | Ordered by name. |
@@ -22,7 +23,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
   - Discounts come from the demo seed for now. Promotions are out of MVP scope.
 - **Validation:** slug and SKU formats, price ≥ 0, `SEK` only, 1–10 existing categories, and http(s) URLs only. URLs end up in `src` and `href` attributes in the storefront.
 - **Errors:** GraphQL errors with `extensions.classification`:
-  - `BAD_REQUEST` (invalid input or duplicates), with `extensions.violations: [{field, message}]` and no echoed values
+  - `BAD_REQUEST` (invalid input, duplicates, an invalid cursor or `first` outside 1–200), with `extensions.violations: [{field, message}]` for input fields and no echoed values
   - `NOT_FOUND`
   - `FORBIDDEN` (wrong role)
   - HTTP 401 without a valid token
@@ -75,4 +76,5 @@ Call it with any token from the `shop` realm, e.g. the storefront's client-crede
 `./mvnw verify -pl services/catalog-service` (needs Docker):
 
 - **`PricingTest`:** the rounding rule.
-- **`CatalogServiceIT`:** Postgres 19 and Kafka 4.4 via Testcontainers, with the real migrations and seed. Hibernate validates the mapping at startup. It runs every query and mutation over HTTP as customer, admin and service tokens. It also sends stock events, including duplicate, stale, malformed, contract-breaking and unknown-product ones.
+- **`ProductCursorTest`:** the cursor format: round trip, and rejection of text that is not a cursor.
+- **`CatalogServiceIT`:** Postgres 19 and Kafka 4.4 via Testcontainers, with the real migrations and seed. Hibernate validates the mapping at startup. It runs every query and mutation over HTTP as customer, admin and service tokens, and walks `productPage` through the whole catalog and one category, also while a product is added. It also sends stock events, including duplicate, stale, malformed, contract-breaking and unknown-product ones.

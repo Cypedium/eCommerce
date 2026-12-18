@@ -364,7 +364,7 @@ A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's rea
 | Module | Tests | Line coverage |
 | --- | --- | --- |
 | platform-starter | 51 | 92% |
-| catalog-service | 25 | 92% |
+| catalog-service | 36 | 93% |
 | inventory-service | 15 | 92% |
 | order-service | 18 | 93% |
 | payment-service | 12 | 92% |
@@ -428,6 +428,7 @@ MVP targets still to be measured with load tests:
 | A Kafka record that always fails (a bug, not an outage) blocks its partition | Later events for the orders on that partition wait; the warning repeats every minute | Fix and redeploy. A dead-letter topic is possible later, but skipping a saga event would strand the order. |
 | One outbox relay per service at a time | Throughput limited to one pod's sending rate (ample for 20 orders/s) | Revisit if needed |
 | JSON events, no schema registry | Compatibility is checked by review, not by tooling | Avro and a registry; contract tests |
+| Order and pick-job lists stop at 200 items; the frontends still read the catalog with the capped `products` | Older orders and jobs beyond 200 are not shown | Page them with a cursor and a `Link` header ([ADR 0009](adr/0009-cursor-paging.md)); move the frontends to `productPage` |
 | No CI, Helm, AKS or observability yet | Everything is verified locally | Later in P1 |
 
 ## References
@@ -441,6 +442,7 @@ MVP targets still to be measured with load tests:
   - [0006: fulfillment](adr/0006-fulfillment-service.md)
   - [0007: Kafka listener retries](adr/0007-kafka-listener-retries.md)
   - [0008: storefront BFF caching, validation, photos](adr/0008-storefront-bff-performance-and-validation.md)
+  - [0009: cursor paging](adr/0009-cursor-paging.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)

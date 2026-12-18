@@ -59,6 +59,12 @@
       <artifactId>spring-boot-starter-kafka</artifactId>
       <optional>true</optional>
     </dependency>
+    <!-- Optional: services that include it get ServiceToken and ServiceRestClients for calls to other services. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+      <optional>true</optional>
+    </dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>

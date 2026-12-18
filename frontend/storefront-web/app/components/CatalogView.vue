@@ -2,6 +2,7 @@
 import type { Category, ProductSummary } from "@shop/shared";
 import { SEARCH_DEBOUNCE_MS, useDebouncedRef } from "../composables/useDebouncedRef";
 import { createSearchIndex } from "../utils/catalog";
+import { preconnectLinks } from "../utils/images";
 
 const props = defineProps<{
   heading: string;

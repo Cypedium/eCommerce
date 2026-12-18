@@ -200,6 +200,96 @@ class CatalogServiceIT {
 
     // ---- mutations ----
 
+    // ---- productPage ----
+
+    private static final String PAGE = """
+            query Page($category: String, $first: Int, $after: String) {
+              productPage(categorySlug: $category, first: $first, after: $after) {
+                edges { cursor node { id categories { slug } } }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+            """;
+
+    private JsonNode page(String category, Integer first, String after) {
+        Map<String, Object> variables = new java.util.HashMap<>();
+        variables.put("category", category);
+        variables.put("first", first);
+        variables.put("after", after);
+        return data("customer", PAGE, variables).get("productPage");
+    }
+
+    /** Follows endCursor until the last page; returns the product ids in the order received. */
+    private List<String> allPages(String category, int first) {
+        List<String> ids = new java.util.ArrayList<>();
+        String after = null;
+        for (int pages = 0; pages < 50; pages++) {
+            JsonNode page = page(category, first, after);
+            JsonNode edges = page.get("edges");
+            edges.forEach(edge -> ids.add(edge.get("node").get("id").asString()));
+            JsonNode info = page.get("pageInfo");
+            if (!info.get("hasNextPage").asBoolean()) {
+                return ids;
+            }
+            assertThat(edges.size()).as("a page before the last is full").isEqualTo(first);
+            assertThat(info.get("endCursor").asString()).isEqualTo(edges.get(edges.size() - 1).get("cursor").asString());
+            after = info.get("endCursor").asString();
+        }
+        throw new AssertionError("more than 50 pages");
+    }
+
+    @Test
+    void pagesCoverTheCatalogInOrderWithoutGapsOrRepeats() {
+        List<String> expected = data("customer", "{ products(first: 200) { id } }", Map.of()).get("products").findValuesAsString("id");
+
+        assertThat(allPages(null, 50)).as("same order as products").containsExactlyElementsOf(expected);
+        assertThat(page(null, null, null).get("edges").size()).as("contract default first = 50").isEqualTo(50);
+    }
+
+    @Test
+    void pagesFilterByCategory() {
+        List<String> expected = data("customer", "{ products(categorySlug: \"outdoor\", first: 200) { id } }", Map.of())
+                .get("products").findValuesAsString("id");
+
+        assertThat(expected).hasSizeGreaterThan(7);
+        assertThat(allPages("outdoor", 7)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void cursorStaysValidWhenProductsAreAdded() {
+        JsonNode first = page(null, 2, null);
+        String after = first.get("pageInfo").get("endCursor").asString();
+        data("admin", CREATE, Map.of("input", input("paging-mug", "PAGING-1")));
+
+        List<String> expected = data("customer", "{ products(first: 4) { id } }", Map.of()).get("products").findValuesAsString("id");
+        assertThat(page(null, 2, after).get("edges").findValuesAsString("id")).containsExactlyElementsOf(expected.subList(2, 4));
+    }
+
+    @Test
+    void lastPageAndEmptyPageHaveNoNextPage() {
+        List<String> all = allPages(null, 200);
+        String afterLast = page(null, 200, null).get("edges").get(all.size() - 1).get("cursor").asString();
+
+        JsonNode empty = page(null, 10, afterLast);
+        assertThat(empty.get("edges").size()).isZero();
+        assertThat(empty.get("pageInfo").get("hasNextPage").asBoolean()).isFalse();
+        assertThat(empty.get("pageInfo").get("endCursor").isNull()).isTrue();
+    }
+
+    @Test
+    void badCursorOrPageSizeIsRejectedWithoutEchoingIt() {
+        JsonNode badCursor = firstError(post("customer", PAGE, Map.of("after", "bm90LWEtY3Vyc29y")));
+        assertThat(classification(badCursor)).isEqualTo("BAD_REQUEST");
+        assertThat(badCursor.get("message").asString()).isEqualTo("Invalid cursor");
+        assertThat(badCursor.toString()).doesNotContain("bm90LWEtY3Vyc29y");
+
+        for (int first : new int[] {0, 201}) {
+            JsonNode badSize = firstError(post("customer", PAGE, Map.of("first", first)));
+            assertThat(classification(badSize)).isEqualTo("BAD_REQUEST");
+            assertThat(badSize.get("message").asString()).isEqualTo("first must be from 1 to 200");
+        }
+    }
+
     @Test
     void customerCannotCreateProducts() {
         JsonNode error = firstError(post("customer", CREATE, Map.of("input", input("forbidden-mug", "FORBIDDEN-1"))));

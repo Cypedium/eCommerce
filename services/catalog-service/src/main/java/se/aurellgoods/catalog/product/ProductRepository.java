@@ -18,6 +18,26 @@ public interface ProductRepository extends JpaRepository<Product, String> {
     @Query("select p from Product p join p.categories c where c.slug = :categorySlug order by p.createdAt, p.id")
     List<Product> findPageByCategory(@Param("categorySlug") String categorySlug, Limit limit);
 
+    /** The page after a cursor. The row comparison uses the (created_at, id) index. */
+    @Query(value = """
+            select p.* from product p
+            where (p.created_at, p.id) > (:createdAt, :id)
+            order by p.created_at, p.id
+            limit :limit
+            """, nativeQuery = true)
+    List<Product> findPageAfter(@Param("createdAt") Instant createdAt, @Param("id") String id, @Param("limit") int limit);
+
+    @Query(value = """
+            select p.* from product p
+            join product_category pc on pc.product_id = p.id
+            join category c on c.id = pc.category_id
+            where c.slug = :categorySlug and (p.created_at, p.id) > (:createdAt, :id)
+            order by p.created_at, p.id
+            limit :limit
+            """, nativeQuery = true)
+    List<Product> findPageByCategoryAfter(@Param("categorySlug") String categorySlug, @Param("createdAt") Instant createdAt,
+            @Param("id") String id, @Param("limit") int limit);
+
     Optional<Product> findBySlug(String slug);
 
     boolean existsBySlug(String slug);

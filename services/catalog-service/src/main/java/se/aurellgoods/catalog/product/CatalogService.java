@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import se.aurellgoods.catalog.product.CatalogException.Reason;
 import se.aurellgoods.catalog.product.Views.CategoryView;
+import se.aurellgoods.catalog.product.Views.PageInfo;
+import se.aurellgoods.catalog.product.Views.ProductConnection;
+import se.aurellgoods.catalog.product.Views.ProductEdge;
 import se.aurellgoods.catalog.product.Views.ProductView;
 
 @Service
@@ -44,6 +47,34 @@ public class CatalogService {
                 ? products.findPage(Limit.of(size))
                 : products.findPageByCategory(categorySlug, Limit.of(size));
         return page.stream().map(Views::of).toList();
+    }
+
+    /**
+     * One page of products after {@code after} (from the start when null). Reads one product more than asked for, to
+     * tell whether another page follows without a count query.
+     */
+    public ProductConnection productPage(String categorySlug, Integer first, String after) {
+        int size = first == null ? DEFAULT_PAGE_SIZE : first;
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new CatalogException(Reason.INVALID, "first must be from 1 to " + MAX_PAGE_SIZE);
+        }
+        boolean allCategories = categorySlug == null || categorySlug.isBlank();
+        List<Product> rows;
+        if (after == null) {
+            rows = allCategories
+                    ? products.findPage(Limit.of(size + 1))
+                    : products.findPageByCategory(categorySlug, Limit.of(size + 1));
+        } else {
+            ProductCursor cursor = ProductCursor.decode(after);
+            rows = allCategories
+                    ? products.findPageAfter(cursor.createdAt(), cursor.id(), size + 1)
+                    : products.findPageByCategoryAfter(categorySlug, cursor.createdAt(), cursor.id(), size + 1);
+        }
+        List<ProductEdge> edges = rows.stream().limit(size)
+                .map(product -> new ProductEdge(ProductCursor.of(product).encode(), Views.of(product)))
+                .toList();
+        String endCursor = edges.isEmpty() ? null : edges.getLast().cursor();
+        return new ProductConnection(edges, new PageInfo(rows.size() > size, endCursor));
     }
 
     public Optional<ProductView> productBySlug(String slug) {

@@ -25,6 +25,9 @@ const CURRENCY = "SEK";
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PRICE_PATTERN = /^\d+(?:[.,]\d{1,2})?$/;
 
+/** The product's categories as one comma-separated line, for tables. */
+export const categoryNames = (product: Product): string => product.categories.map((category) => category.name).join(", ");
+
 export const emptyForm = (): ProductForm => ({
   name: "",
   slug: "",

@@ -5,6 +5,7 @@ import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
 import { useAuthStore } from "../stores/auth";
+import { itemCount, ordersAre, queueState } from "../utils/pick-jobs";
 
 const REFRESH_MS = 10_000;
 
@@ -32,7 +33,8 @@ usePolling(load, REFRESH_MS);
 
 const mine = computed(() => jobs.value.find((job) => job.status === "CLAIMED" && job.claimedBy === auth.user?.sub) ?? null);
 const open = computed(() => jobs.value.filter((job) => job.status === "OPEN"));
-const allPicked = computed(() => !!mine.value && mine.value.lines.every((line) => picked[mine.value!.id]?.[line.productId]));
+const isPicked = (productId: string): boolean => (mine.value ? (picked[mine.value.id]?.[productId] ?? false) : false);
+const allPicked = computed(() => !!mine.value && mine.value.lines.every((line) => isPicked(line.productId)));
 
 const act = async (action: () => Promise<unknown>, done: string) => {
   busy.value = true;
@@ -64,8 +66,10 @@ const markPacked = () => {
   }, `Order ${job.orderNumber} is packed. The shipping label is being created.`);
 };
 
-const toggle = (jobId: string, productId: string, value: boolean) => {
-  picked[jobId] = { ...(picked[jobId] ?? {}), [productId]: value };
+const togglePicked = (productId: string) => {
+  const job = mine.value;
+  if (!job) return;
+  picked[job.id] = { ...(picked[job.id] ?? {}), [productId]: !isPicked(productId) };
 };
 </script>
 
@@ -84,8 +88,8 @@ const toggle = (jobId: string, productId: string, value: boolean) => {
           <label class="pick-line">
             <input
               type="checkbox"
-              :checked="picked[mine.id]?.[line.productId] ?? false"
-              @change="toggle(mine.id, line.productId, ($event.target as HTMLInputElement).checked)"
+              :checked="isPicked(line.productId)"
+              @change="togglePicked(line.productId)"
             />
             <span class="pick-qty">{{ line.quantity }} ×</span>
             <span>
@@ -105,7 +109,7 @@ const toggle = (jobId: string, productId: string, value: boolean) => {
       <p v-if="open.length === 0">No orders waiting. New jobs appear here automatically.</p>
       <template v-else>
         <p>
-          <strong>{{ open.length }}</strong> {{ open.length === 1 ? "order is" : "orders are" }} waiting. The oldest has waited
+          <strong>{{ open.length }}</strong> {{ ordersAre(open.length) }} waiting. The oldest has waited
           {{ minutesSince(open[0]!.createdAt) }} min.
         </p>
         <button type="button" class="button button-large" :disabled="busy" @click="claimOldest">Claim oldest order</button>
@@ -127,8 +131,8 @@ const toggle = (jobId: string, productId: string, value: boolean) => {
         <tr v-for="job in jobs" :key="job.id">
           <td>{{ job.orderNumber }}</td>
           <td>{{ formatDateTime(job.createdAt) }}</td>
-          <td>{{ job.lines.reduce((count, line) => count + line.quantity, 0) }}</td>
-          <td>{{ job.status === "OPEN" ? "Open" : job.claimedBy === auth.user?.sub ? "Claimed by you" : "Claimed" }}</td>
+          <td>{{ itemCount(job) }}</td>
+          <td>{{ queueState(job, auth.user?.sub) }}</td>
         </tr>
         <tr v-if="jobs.length === 0">
           <td colspan="4">The queue is empty.</td>

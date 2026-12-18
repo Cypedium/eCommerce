@@ -17,6 +17,9 @@ const onQuantity = (productId: string, event: Event) => {
   if (Number.isInteger(value) && value >= 1 && value <= 99) cart.setQuantity(productId, value).catch(() => undefined);
 };
 
+/** The store keeps the error message for the alert above the table. */
+const removeLine = (productId: string) => cart.remove(productId).catch(() => undefined);
+
 const overStock = computed(() => cart.cart?.lines.some((line) => line.quantity > line.stockAvailable) ?? false);
 </script>
 
@@ -72,7 +75,7 @@ const overStock = computed(() => cart.cart?.lines.some((line) => line.quantity >
                 :aria-label="`Remove ${line.name} from cart`"
                 title="Remove"
                 :disabled="cart.pending"
-                @click="cart.remove(line.productId).catch(() => undefined)"
+                @click="removeLine(line.productId)"
               >
                 <AppIcon name="trash" :size="20" />
               </button>

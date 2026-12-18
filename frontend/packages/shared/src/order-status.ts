@@ -65,6 +65,13 @@ export const isFailedStatus = (status: OrderStatus): boolean =>
 
 export type StepState = "done" | "current" | "upcoming";
 
+/** What a screen reader hears after each timeline step; the visual state is shown by colour and dot. */
+export const STEP_STATE_TEXT: Record<StepState, string> = {
+  done: "(done)",
+  current: "(in progress)",
+  upcoming: "",
+};
+
 /** Maps an order status onto the happy-path steps for a progress timeline. */
 export const timelineSteps = (
   status: OrderStatus,

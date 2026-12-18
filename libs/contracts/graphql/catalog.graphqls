@@ -5,6 +5,11 @@
 type Query {
   "Products, optionally filtered by category slug. Postgres filtering only (no search engine in the MVP)."
   products(categorySlug: String, first: Int = 50): [Product!]!
+  """
+  Products one page at a time, ordered by creation, optionally filtered by category slug. For the next page pass the
+  previous page's `pageInfo.endCursor` as `after`. `first` is 1 to 200. A cursor stays valid when products are added.
+  """
+  productPage(categorySlug: String, first: Int = 50, after: String): ProductConnection!
   product(slug: String!): Product
   productsByIds(ids: [ID!]!): [Product!]!
   categories: [Category!]!
@@ -30,6 +35,24 @@ type Product {
   categories: [Category!]!
   "Units available to sell. Kept in sync from the inventory.stock-changed topic."
   stockAvailable: Int!
+}
+
+"One page of products (Relay cursor connection)."
+type ProductConnection {
+  edges: [ProductEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ProductEdge {
+  "Opaque. Pass it as `after` to continue after this product."
+  cursor: String!
+  node: Product!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  "Cursor of the last product on this page; null when the page is empty."
+  endCursor: String
 }
 
 type Category {

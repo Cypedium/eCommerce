@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import * as authUtils from "../../server/utils/auth";
 import * as cartUtils from "../../server/utils/cart";
 import * as catalogUtils from "../../server/utils/catalog";
+import * as requestUtils from "../../server/utils/request";
 import * as sessionUtils from "../../server/utils/session";
 
 export const SITE = "http://shop.test";
@@ -260,7 +261,7 @@ export const installNitroGlobals = () => {
   vi.stubGlobal("useRuntimeConfig", () => runtimeConfig);
   vi.stubGlobal("useStorage", useStorage);
   vi.stubGlobal("fetch", fakeFetch);
-  for (const [name, value] of Object.entries({ ...authUtils, ...cartUtils, ...catalogUtils, ...sessionUtils })) vi.stubGlobal(name, value);
+  for (const [name, value] of Object.entries({ ...authUtils, ...cartUtils, ...catalogUtils, ...requestUtils, ...sessionUtils })) vi.stubGlobal(name, value);
 };
 
 /** Resets the fake services, storage, catalog cache and the BFF's token between tests. */

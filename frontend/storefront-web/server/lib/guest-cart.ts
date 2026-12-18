@@ -1,4 +1,4 @@
-import { multiplyMoney, sumMoney, type Cart, type Product } from "@shop/shared";
+import { MAX_LINE_QUANTITY, multiplyMoney, sumMoney, type Cart, type Product } from "@shop/shared";
 
 /**
  * A signed-out shopper's cart, kept in the server-side session (CRT-1). Only product IDs and
@@ -11,7 +11,6 @@ export interface GuestCartLine {
   quantity: number;
 }
 
-export const MAX_LINE_QUANTITY = 99;
 const DEFAULT_CURRENCY = "SEK";
 
 const clamp = (quantity: number): number => Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.trunc(quantity)));
@@ -55,7 +54,3 @@ export const priceGuestCart = (lines: GuestCartLine[], products: Product[]): Car
     itemCount: priced.reduce((count, line) => count + line.quantity, 0),
   };
 };
-
-/** Validates a quantity from a request body. */
-export const parseQuantity = (value: unknown): number | null =>
-  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_LINE_QUANTITY ? (value as number) : null;

@@ -1,13 +1,7 @@
 import type { Cart } from "@shop/shared";
-import { createError, type H3Event } from "h3";
-import { parseQuantity, priceGuestCart } from "../lib/guest-cart";
+import type { H3Event } from "h3";
+import { priceGuestCart } from "../lib/guest-cart";
 import type { Backend } from "../lib/backend";
-
-export const requireQuantity = (value: unknown): number => {
-  const quantity = parseQuantity(value);
-  if (quantity === null) throw createError({ statusCode: 400, statusMessage: "quantity must be a whole number from 1 to 99" });
-  return quantity;
-};
 
 /** Signed-in shoppers use the order-service cart; everyone else uses the session's guest cart. */
 export const withCart = async (

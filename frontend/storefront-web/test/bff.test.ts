@@ -274,6 +274,16 @@ describe("BFF guest cart", () => {
     expect((await browser.request("PATCH", "/api/cart/items/p1", { quantity: "many" })).status).toBe(400);
   });
 
+  it("explains a rejected body with a problem detail", async () => {
+    const response = await browser.request("POST", "/api/cart/items", { productId: "p1", quantity: 100 });
+    expect(response.status).toBe(400);
+    expect((await response.json()).data).toEqual({
+      title: "Bad request",
+      status: 400,
+      detail: "quantity must be a whole number from 1 to 99",
+    });
+  });
+
   it("blocks cross-site state changes (CSRF)", async () => {
     const response = await browser.request("POST", "/api/cart/items", { productId: "p1", quantity: 1 }, { origin: "https://evil.test" });
     expect(response.status).toBe(403);
@@ -315,6 +325,30 @@ describe("BFF shopper cart, checkout and orders", () => {
   ])("rejects an invalid checkout body %#", async (body) => {
     await browser.signIn(ANNA);
     expect((await browser.request("POST", "/api/checkout", body)).status).toBe(400);
+  });
+
+  it("checks the address with the form's rules before calling order-service", async () => {
+    await browser.signIn(ANNA);
+    const before = upstream.calls.length;
+    const address = { fullName: "Anna", street: "Storgatan 1", postalCode: "11122x", city: "Stockholm", country: "SE", email: ANNA.email };
+    const response = await browser.request("POST", "/api/checkout", { idempotencyKey: "6f1c1c55-2d0e-4c5c-9e0e-3d7c6b3e7f10", shippingAddress: address });
+    expect(response.status).toBe(400);
+    expect((await response.json()).data.detail).toBe("shippingAddress.postalCode: Enter a postal code like 111 22.");
+    expect(upstream.calls.length).toBe(before);
+  });
+
+  it("sends a trimmed address and leaves out an empty phone", async () => {
+    await browser.signIn(ANNA);
+    const address = { fullName: " Anna ", street: "Storgatan 1", postalCode: "111 22", city: "Stockholm ", country: "SE", email: ANNA.email, phone: "" };
+    await browser.request("POST", "/api/checkout", { idempotencyKey: "6f1c1c55-2d0e-4c5c-9e0e-3d7c6b3e7f10", shippingAddress: address });
+    expect((upstream.calls.at(-1)?.body as { shippingAddress: unknown }).shippingAddress).toEqual({
+      fullName: "Anna",
+      street: "Storgatan 1",
+      postalCode: "111 22",
+      city: "Stockholm",
+      country: "SE",
+      email: ANNA.email,
+    });
   });
 
   it("lists and reads the shopper's orders", async () => {

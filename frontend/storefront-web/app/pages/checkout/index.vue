@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { formatMoney, type CheckoutResult, type ShippingAddress } from "@shop/shared";
+import {
+  formatMoney,
+  shippingAddressErrors,
+  type AddressErrors,
+  type CheckoutRequest,
+  type CheckoutResult,
+  type ShippingAddress,
+} from "@shop/shared";
 import { useCartStore } from "../../stores/cart";
 import { useSessionStore } from "../../stores/session";
 import { errorMessage, errorStatus } from "../../utils/errors";
@@ -24,18 +31,32 @@ const address = reactive<ShippingAddress>({
 });
 const submitting = ref(false);
 const error = ref("");
+/** Field messages from the same rules the BFF and order-service apply, shown before anything is sent. */
+const fieldErrors = ref<AddressErrors>({});
 const outOfStock = ref(false);
 
-onMounted(() => cart.load().catch(() => undefined));
+onMounted(() => void cart.load());
+
+/** Field order on the page, to focus the first field that needs fixing. */
+const FIELDS: (keyof ShippingAddress)[] = ["fullName", "email", "street", "postalCode", "city", "country", "phone"];
+
+const describedBy = (field: keyof ShippingAddress, hint?: string): string | undefined =>
+  [hint, fieldErrors.value[field] ? `${field}-error` : undefined].filter(Boolean).join(" ") || undefined;
 
 const placeOrder = async () => {
+  fieldErrors.value = shippingAddressErrors(address);
+  const firstInvalid = FIELDS.find((field) => fieldErrors.value[field]);
+  if (firstInvalid) {
+    document.getElementById(firstInvalid)?.focus();
+    return;
+  }
   submitting.value = true;
   error.value = "";
   outOfStock.value = false;
   try {
     const result = await $fetch<CheckoutResult>("/api/checkout", {
       method: "POST",
-      body: { idempotencyKey, shippingAddress: { ...address, phone: address.phone || undefined } },
+      body: { idempotencyKey, shippingAddress: { ...address, phone: address.phone || undefined } } satisfies CheckoutRequest,
     });
     cart.clear();
     if (result.nextAction?.type === "redirect") {
@@ -63,33 +84,71 @@ const placeOrder = async () => {
         <h2 class="subheading">Shipping address</h2>
         <div class="field">
           <label for="fullName">Full name</label>
-          <input id="fullName" v-model.trim="address.fullName" required maxlength="120" autocomplete="name" />
+          <input
+            id="fullName"
+            :aria-invalid="!!fieldErrors.fullName"
+            :aria-describedby="describedBy('fullName')"
+            v-model.trim="address.fullName"
+            required
+            maxlength="120"
+            autocomplete="name"
+          />
+          <p v-if="fieldErrors.fullName" id="fullName-error" class="field-error">{{ fieldErrors.fullName }}</p>
         </div>
         <div class="field">
           <label for="email">Email (for order updates)</label>
-          <input id="email" v-model.trim="address.email" type="email" required autocomplete="email" />
+          <input
+            id="email"
+            :aria-invalid="!!fieldErrors.email"
+            :aria-describedby="describedBy('email')"
+            v-model.trim="address.email"
+            type="email"
+            required
+            autocomplete="email"
+          />
+          <p v-if="fieldErrors.email" id="email-error" class="field-error">{{ fieldErrors.email }}</p>
         </div>
         <div class="field">
           <label for="street">Street address</label>
-          <input id="street" v-model.trim="address.street" required maxlength="200" autocomplete="street-address" />
+          <input
+            id="street"
+            :aria-invalid="!!fieldErrors.street"
+            :aria-describedby="describedBy('street')"
+            v-model.trim="address.street"
+            required
+            maxlength="200"
+            autocomplete="street-address"
+          />
+          <p v-if="fieldErrors.street" id="street-error" class="field-error">{{ fieldErrors.street }}</p>
         </div>
         <div class="field-row">
           <div class="field">
             <label for="postalCode">Postal code</label>
             <input
               id="postalCode"
+              :aria-invalid="!!fieldErrors.postalCode"
+              :aria-describedby="describedBy('postalCode', 'postalCode-hint')"
               v-model.trim="address.postalCode"
               required
               inputmode="numeric"
               pattern="[0-9]{3} ?[0-9]{2}"
               autocomplete="postal-code"
-              aria-describedby="postalCode-hint"
             />
             <p id="postalCode-hint" class="hint">For example 111 22</p>
+            <p v-if="fieldErrors.postalCode" id="postalCode-error" class="field-error">{{ fieldErrors.postalCode }}</p>
           </div>
           <div class="field">
             <label for="city">City</label>
-            <input id="city" v-model.trim="address.city" required maxlength="100" autocomplete="address-level2" />
+            <input
+              id="city"
+              :aria-invalid="!!fieldErrors.city"
+              :aria-describedby="describedBy('city')"
+              v-model.trim="address.city"
+              required
+              maxlength="100"
+              autocomplete="address-level2"
+            />
+            <p v-if="fieldErrors.city" id="city-error" class="field-error">{{ fieldErrors.city }}</p>
           </div>
         </div>
         <div class="field">
@@ -100,7 +159,16 @@ const placeOrder = async () => {
         </div>
         <div class="field">
           <label for="phone">Phone (optional)</label>
-          <input id="phone" v-model.trim="address.phone" type="tel" maxlength="30" autocomplete="tel" />
+          <input
+            id="phone"
+            :aria-invalid="!!fieldErrors.phone"
+            :aria-describedby="describedBy('phone')"
+            v-model.trim="address.phone"
+            type="tel"
+            maxlength="30"
+            autocomplete="tel"
+          />
+          <p v-if="fieldErrors.phone" id="phone-error" class="field-error">{{ fieldErrors.phone }}</p>
         </div>
 
         <div v-if="error" class="alert alert-danger" role="alert">

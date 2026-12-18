@@ -40,10 +40,10 @@ describe("cart store", () => {
     expect(cart.itemCount).toBe(0);
   });
 
-  it("keeps the error message and rethrows when a request fails", async () => {
+  it("keeps the error message and answers false when a request fails", async () => {
     vi.stubGlobal("$fetch", vi.fn(async () => Promise.reject(Object.assign(new Error("x"), { data: { statusMessage: "Not enough stock" } }))));
     const cart = useCartStore();
-    await expect(cart.add("p1", 1)).rejects.toThrow();
+    await expect(cart.add("p1", 1)).resolves.toBe(false);
     expect(cart.error).toBeTruthy();
     expect(cart.pending).toBe(false);
   });
@@ -93,7 +93,7 @@ describe("cart store: parallel requests", () => {
     pending[1]![0](cartWith(2));
     await second;
     pending[0]![1](Object.assign(new Error("x"), { data: { statusMessage: "Not enough stock" } }));
-    await expect(first).rejects.toThrow();
+    await expect(first).resolves.toBe(false);
     expect(cart.error).toBe("");
     expect(cart.itemCount).toBe(2);
   });

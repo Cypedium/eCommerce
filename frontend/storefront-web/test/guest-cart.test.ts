@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { addGuestLine, parseQuantity, priceGuestCart, removeGuestLine, setGuestQuantity } from "../server/lib/guest-cart";
+import { addGuestLine, priceGuestCart, removeGuestLine, setGuestQuantity } from "../server/lib/guest-cart";
 
 const product = (id: string, amount: number, stockAvailable = 10): Product => ({
   id,
@@ -49,13 +49,5 @@ describe("guest cart", () => {
 
   it("returns an empty SEK cart for no lines", () => {
     expect(priceGuestCart([], [])).toEqual({ lines: [], total: { amount: 0, currency: "SEK" }, itemCount: 0 });
-  });
-
-  it("validates quantities", () => {
-    expect(parseQuantity(3)).toBe(3);
-    expect(parseQuantity(0)).toBeNull();
-    expect(parseQuantity(100)).toBeNull();
-    expect(parseQuantity(1.5)).toBeNull();
-    expect(parseQuantity("2")).toBeNull();
   });
 });

@@ -53,6 +53,8 @@ Per-user parts of the layout (account menu, cart count) render only in the brows
 
 `POST`, `PATCH` and `DELETE` requests must carry an `Origin` header matching `NUXT_PUBLIC_SITE_URL` (CSRF protection on top of `SameSite=Lax`). Errors from the services pass through as RFC 7807 problem details.
 
+Request bodies are checked in the BFF with the parsers in `@shop/shared` (`validation.ts`) before any service is called: a quantity must be a whole number from 1 to 99, and the shipping address follows order-service's rules (Swedish postal code, `SE` only, field lengths, email and phone format). A body that breaks a rule gets `400` with a problem detail naming the field, for example `shippingAddress.postalCode: Enter a postal code like 111 22.` The checkout page runs the same rules on submit, shows the message under each field and sends nothing until the address is valid. The browser and the BFF share the request types (`AddCartItemRequest`, `SetCartQuantityRequest`, `CheckoutRequest`).
+
 ## Environment variables
 
 | Variable | Default | Notes |

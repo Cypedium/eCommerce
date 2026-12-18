@@ -12,7 +12,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 
 | Part | Status |
 | --- | --- |
-| Storefront (Nuxt) | ✅ Built: catalog, search, favorites, sale prices, cart, checkout, order tracking |
+| Storefront (Nuxt) | ✅ Built: catalog, search, favorites, sale prices, cart, checkout, order tracking. The BFF caches catalog reads and checks request bodies with the shared rules. |
 | Admin and warehouse app (Vue) | ✅ Built: orders, products, stock, pick queue, role-based pages |
 | Mock API | ✅ Stands in for APIM and all services until they exist |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
@@ -179,7 +179,7 @@ frontend/
 ├── storefront-web/        Nuxt storefront with BFF
 ├── admin-web/             Vue admin and warehouse app
 ├── mock-api/              local stand-in for APIM, services and sign-in
-└── packages/shared/       shared types, money and status helpers, catalog GraphQL client
+└── packages/shared/       shared types, money, status and date helpers, polling, catalog GraphQL client, request validation
 docs/                      this overview, data flow, sign-in charts, ADRs
 ```
 
@@ -211,11 +211,11 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 
 | Check | Command | Today |
 | --- | --- | --- |
-| Tests | `pnpm test` | 189 tests in 4 packages |
-| Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 77%, shared 94% |
+| Tests | `pnpm test` | 249 tests in 4 packages |
+| Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 76%, shared 99% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 43 tests, 91% lines; `catalog-service` 25 tests, 94% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 51 tests, 92% lines; `catalog-service` 25 tests, 92% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
 
 ## Documents
 
@@ -234,6 +234,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0005](adr/0005-payment-service-klarna.md) | Payments: async pay link, Klarna HPP, unsigned callback check, simulator, VAT |
 | [ADR 0006](adr/0006-fulfillment-service.md) | Fulfillment: order data, Kafka to RabbitMQ, retry and dead-letter queues, label reply, carrier simulator |
 | [ADR 0007](adr/0007-kafka-listener-retries.md) | Kafka listener retries: unlimited backoff in platform-starter, every attempt logged, no dead-letter topic |
+| [ADR 0008](adr/0008-storefront-bff-performance-and-validation.md) | Storefront: catalog cache in the BFF, product summaries, shared request validation, photo loading without `@nuxt/image` |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |

@@ -1,6 +1,6 @@
 # Technical description
 
-How Aurell Goods works inside: its components, how they talk to each other, how an order moves through the saga, and how the system stays correct when parts fail. It is written for engineers who build or review the system. For what the project is and its versions, see [fullstack.md](fullstack.md). For decisions and their reasons, see the [ADRs](adr/). For each service's API and settings, see its README.
+How Aurell Goods works inside: its components, how they talk to each other, how an order moves through the saga, and how the system stays correct when parts fail. It is written for engineers who build or review the system. For what the project is and its versions, see [fullstack-description.md](fullstack-description.md). For decisions and their reasons, see the [ADRs](adr/). For each service's API and settings, see its README.
 
 State as of 2026-12-17, phase P1 (MVP). Anything not built yet is marked **planned**.
 
@@ -343,8 +343,11 @@ Every bean backs off when a service defines its own. Not in the starter yet: the
 | API access | Only from the Nitro server (BFF). GraphQL is called with `fetch`, not Apollo ([ADR 0001](adr/0001-mvp-frontend.md)). | From the browser with the in-memory token |
 | Configuration | Runtime config (`NUXT_*` environment variables) | `/config.json` loaded at startup |
 | State | Pinia | Pinia |
+| Catalog reads | BFF cache per pod: fresh 30 s, stale up to 5 min while one call reloads it, failures never cached. List pages load product summaries, not whole products ([ADR 0008](adr/0008-storefront-bff-performance-and-validation.md)). | Uncached, always current |
+| Request bodies | Parsed in the BFF with the shared rules before any service call; a broken rule gives `400` with a problem detail naming the field. The checkout form shows the same messages per field. | Checked by the services |
+| Search | Client-side over the loaded products: search text built once per list, filter runs 150 ms after typing pauses | Not needed |
 
-Both apps are in one pnpm workspace with `frontend/mock-api` and the shared package `@shop/shared` (types, money and status helpers, and the catalog GraphQL client with its named operations). API base URLs are injected at runtime, never baked into the build. Sign-in flows step by step: [storefront](storefront-sign-in.md), [admin](admin-sign-in.md).
+Both apps are in one pnpm workspace with `frontend/mock-api` and the shared package `@shop/shared`: types, money, order-status and date helpers, polling, the catalog GraphQL client with its named operations, and the request types and validation rules used by the browser, the BFF and the mock API. API base URLs are injected at runtime, never baked into the build. Sign-in flows step by step: [storefront](storefront-sign-in.md), [admin](admin-sign-in.md).
 
 ## 11. Testing
 
@@ -360,13 +363,13 @@ A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's rea
 
 | Module | Tests | Line coverage |
 | --- | --- | --- |
-| platform-starter | 43 | 91% |
+| platform-starter | 51 | 92% |
 | catalog-service | 25 | 92% |
 | inventory-service | 15 | 92% |
 | order-service | 18 | 93% |
 | payment-service | 12 | 92% |
 | fulfillment-service | 12 | 94% |
-| Frontend (4 packages) | 189 | 77–99% |
+| Frontend (4 packages) | 249 | 76–99% |
 
 Commands: `./mvnw verify` (needs Docker), `./mvnw verify -pl services/<name>`, `pnpm test`, `pnpm test:coverage`.
 
@@ -437,6 +440,7 @@ MVP targets still to be measured with load tests:
   - [0005: payments](adr/0005-payment-service-klarna.md)
   - [0006: fulfillment](adr/0006-fulfillment-service.md)
   - [0007: Kafka listener retries](adr/0007-kafka-listener-retries.md)
+  - [0008: storefront BFF caching, validation, photos](adr/0008-storefront-bff-performance-and-validation.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)
@@ -444,4 +448,4 @@ MVP targets still to be measured with load tests:
   - [payment](../services/payment-service/README.md)
   - [fulfillment](../services/fulfillment-service/README.md)
   - [platform-starter](../libs/platform-starter/README.md)
-- Overview and versions: [fullstack.md](fullstack.md). Rules: [CLAUDE.md](../CLAUDE.md). Requirements: [PRD](../PRD%20E-commerce%20order%20fulfillment%20platform.md).
+- Overview and versions: [fullstack-description.md](fullstack-description.md). Rules: [CLAUDE.md](../CLAUDE.md). Requirements: [PRD](../PRD%20E-commerce%20order%20fulfillment%20platform.md).

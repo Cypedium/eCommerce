@@ -112,7 +112,7 @@ describe("admin api", () => {
     await api.orders.get("o 1");
     expect(callOf(fetchMock)[0]).toBe("https://apim.test/v1/admin/orders/o%201");
     expect(await api.catalog.products()).toEqual([{ id: "p1" }]);
-    expect(JSON.parse(callOf(fetchMock, 1)[1].body as string).variables).toEqual({ first: 200 });
+    expect(JSON.parse(callOf(fetchMock, 1)[1].body as string).variables).toEqual({ categorySlug: null, first: 200 });
     expect(await api.catalog.product("missing")).toBeNull();
     expect(await api.catalog.create({} as never)).toEqual({ id: "p2" });
   });

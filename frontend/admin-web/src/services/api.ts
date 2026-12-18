@@ -1,4 +1,4 @@
-import type { Category, Order, OrderStatus, PickJob, Product, ProductInput } from "@shop/shared";
+import { createCatalogClient, type GraphqlResponse, type Order, type OrderStatus, type PickJob } from "@shop/shared";
 import { inject, type InjectionKey } from "vue";
 import type { AppConfig } from "../config";
 import { ApiError, type Http } from "./http";
@@ -18,41 +18,13 @@ export interface StockLevel {
   available: number;
 }
 
-const PRODUCT_FIELDS = `
-  fragment ProductFields on Product {
-    id slug sku name description stockAvailable
-    images { url alt credit { creator license licenseUrl sourceUrl } }
-    price { amount currency }
-    compareAtPrice { amount currency }
-    attributes { name value }
-    categories { id slug name }
-  }`;
-
-const QUERIES = {
-  Products: `query Products($first: Int) { products(first: $first) { ...ProductFields } } ${PRODUCT_FIELDS}`,
-  ProductsByIds: `query ProductsByIds($ids: [ID!]!) { productsByIds(ids: $ids) { ...ProductFields } } ${PRODUCT_FIELDS}`,
-  Categories: `query Categories { categories { id slug name } }`,
-  CreateProduct: `mutation CreateProduct($input: ProductInput!) { createProduct(input: $input) { ...ProductFields } } ${PRODUCT_FIELDS}`,
-  UpdateProduct: `mutation UpdateProduct($id: ID!, $input: ProductInput!) { updateProduct(id: $id, input: $input) { ...ProductFields } } ${PRODUCT_FIELDS}`,
-} as const;
-
-const PRODUCT_PAGE_SIZE = 200;
-
 export const createApi = (config: AppConfig, http: Http) => {
   const v1 = (path: string) => `${config.apiBaseUrl}/v1${path}`;
 
-  const graphql = async <T>(operationName: keyof typeof QUERIES, variables: Record<string, unknown> = {}): Promise<T> => {
-    const body = await http.request<{ data?: T; errors?: { message: string; extensions?: { status?: number } }[] }>(
-      config.catalogGraphqlUrl,
-      { method: "POST", body: JSON.stringify({ operationName, query: QUERIES[operationName], variables }) },
-    );
-    const [error] = body.errors ?? [];
-    if (error || !body.data) {
-      const status = error?.extensions?.status ?? 502;
-      throw new ApiError({ title: "Catalog error", status, detail: error?.message });
-    }
-    return body.data;
-  };
+  const catalog = createCatalogClient(
+    (body) => http.request<GraphqlResponse>(config.catalogGraphqlUrl, { method: "POST", body }),
+    (problem) => new ApiError(problem),
+  );
 
   return {
     orders: {
@@ -67,12 +39,11 @@ export const createApi = (config: AppConfig, http: Http) => {
       get: (orderId: string) => http.request<Order>(v1(`/admin/orders/${encodeURIComponent(orderId)}`)),
     },
     catalog: {
-      products: async () => (await graphql<{ products: Product[] }>("Products", { first: PRODUCT_PAGE_SIZE })).products,
-      product: async (id: string) => (await graphql<{ productsByIds: Product[] }>("ProductsByIds", { ids: [id] })).productsByIds[0] ?? null,
-      categories: async () => (await graphql<{ categories: Category[] }>("Categories")).categories,
-      create: async (input: ProductInput) => (await graphql<{ createProduct: Product }>("CreateProduct", { input })).createProduct,
-      update: async (id: string, input: ProductInput) =>
-        (await graphql<{ updateProduct: Product }>("UpdateProduct", { id, input })).updateProduct,
+      products: () => catalog.products(),
+      product: catalog.productById,
+      categories: catalog.categories,
+      create: catalog.createProduct,
+      update: catalog.updateProduct,
     },
     stock: {
       set: (productId: string, onHand: number) =>

@@ -344,7 +344,7 @@ Every bean backs off when a service defines its own. Not in the starter yet: the
 | Configuration | Runtime config (`NUXT_*` environment variables) | `/config.json` loaded at startup |
 | State | Pinia | Pinia |
 
-Both apps are in one pnpm workspace with `frontend/mock-api` and the shared package `@shop/shared` (types, money and status helpers). API base URLs are injected at runtime, never baked into the build. Sign-in flows step by step: [storefront](storefront-sign-in.md), [admin](admin-sign-in.md).
+Both apps are in one pnpm workspace with `frontend/mock-api` and the shared package `@shop/shared` (types, money and status helpers, and the catalog GraphQL client with its named operations). API base URLs are injected at runtime, never baked into the build. Sign-in flows step by step: [storefront](storefront-sign-in.md), [admin](admin-sign-in.md).
 
 ## 11. Testing
 

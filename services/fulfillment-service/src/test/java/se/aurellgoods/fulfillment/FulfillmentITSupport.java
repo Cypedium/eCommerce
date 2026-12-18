@@ -42,6 +42,8 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import se.aurellgoods.testsupport.Containers;
+
 /**
  * Postgres, Kafka and RabbitMQ shared by both fulfillment ITs (started once, removed by Testcontainers when the JVM
  * ends), plus warehouse tokens and helpers for saga events, queues and the API.
@@ -49,20 +51,18 @@ import tools.jackson.databind.json.JsonMapper;
 abstract class FulfillmentITSupport {
 
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
 
     @ServiceConnection
-    static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.4-management");
+    static final RabbitMQContainer RABBIT = Containers.rabbit();
 
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
 
     static {
-        POSTGRES.start();
-        KAFKA.start();
-        RABBIT.start();
+        Containers.start(POSTGRES, KAFKA, RABBIT);
         try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
             admin.createTopics(List.of(new NewTopic("payment.captured", 1, (short) 1),
                     new NewTopic("fulfillment.packed", 1, (short) 1),

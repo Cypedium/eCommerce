@@ -35,20 +35,19 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.client.RestClient;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import se.aurellgoods.testsupport.Containers;
+
 /**
  * The whole service against real Postgres and Kafka: V1 schema plus the demo seed (Hibernate validates the mapping at
  * startup), GraphQL over HTTP with customer, admin and service tokens, and inventory.stock-changed events.
  */
-// DirtiesContext closes the app (Kafka consumer, pools) before Testcontainers stops the containers.
-@Testcontainers
+// DirtiesContext closes the app (Kafka consumer, pools) before the next test class uses the shared containers.
 @DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "spring.flyway.locations=classpath:db/migration,classpath:db/seed",
@@ -56,13 +55,15 @@ import tools.jackson.databind.json.JsonMapper;
 })
 class CatalogServiceIT {
 
-    @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
+
+    static {
+        Containers.start(POSTGRES, KAFKA);
+    }
 
     private static final String TOPIC = "inventory.stock-changed";
     private static final Duration TIMEOUT = Duration.ofSeconds(20);

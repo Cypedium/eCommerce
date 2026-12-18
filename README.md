@@ -50,6 +50,7 @@ ecommerce-platform/
 ├── services/            # Java services, one Maven module each
 ├── libs/
 │   ├── platform-starter/  # shared Spring Boot starter: security, tracing, outbox
+│   ├── test-support/      # shared Testcontainers for integration tests (test scope)
 │   └── contracts/         # gRPC, GraphQL, OpenAPI and event schemas
 ├── frontend/            # pnpm workspace: storefront-web, admin-web, shared packages
 ├── integration/         # Logic Apps workflows, APIM configuration
@@ -148,14 +149,19 @@ The containers restart by themselves when Docker Desktop or the machine restarts
 
 | Suite | Command |
 | --- | --- |
-| All Java unit and integration tests | `./mvnw verify` |
+| All Java unit and integration tests | `./mvnw verify` (about 10 min) |
+| The same, services in parallel | `./mvnw -T 1C verify` (about 7 min on 8 cores) |
 | One service | `./mvnw verify -pl services/order-service` |
 | Frontend tests | `pnpm test` |
 | Frontend coverage (fails below 70% lines) | `pnpm test:coverage` |
 | Contract tests | `./mvnw verify -pl tests/contract` |
 | End-to-end (order to "Shipped") | `pnpm --dir tests/e2e test` |
 
-Integration tests use Testcontainers, so Docker must be running.
+Integration tests use Testcontainers, so Docker must be running. Each module starts its Postgres, Kafka, RabbitMQ and Redis once and shares them between its test classes ([libs/test-support](libs/test-support/README.md)).
+
+`-T 1C` builds the five services at the same time once platform-starter is done. Each service's tests run 3–5 times slower then, because they share the CPU and Docker, so use it on a machine with spare cores and memory for Docker, not on a small CI runner. A failure is easier to read without it: the modules' logs interleave.
+
+`-pl` builds one module against the others' last installed versions. After changing platform-starter or test-support, run `./mvnw install -pl libs/test-support,libs/platform-starter -DskipTests` first, or add `-am`.
 
 Java modules inherit the root [pom.xml](pom.xml): unit tests run with Surefire, classes named `*IT` run with Failsafe, and `verify` fails if a module's line coverage is below 70% (JaCoCo). The build also refuses any JDK other than 25.
 

@@ -372,7 +372,7 @@ A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's rea
 | fulfillment-service | 12 | 94% |
 | Frontend (4 packages) | 249 | 76–99% |
 
-Commands: `./mvnw verify` (needs Docker), `./mvnw verify -pl services/<name>`, `pnpm test`, `pnpm test:coverage`.
+Commands: `./mvnw verify` (needs Docker), `./mvnw -T 1C verify` (services in parallel), `./mvnw verify -pl services/<name>`, `pnpm test`, `pnpm test:coverage`. Each module's integration tests share one set of containers from `libs/test-support`.
 
 ## 12. Running locally
 

@@ -42,20 +42,18 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import se.aurellgoods.order.saga.SagaTimeoutJob;
+import se.aurellgoods.testsupport.Containers;
 
 /**
  * order-service against real Postgres, Kafka and Redis, with fakes for the identity provider, catalog-service and
  * inventory-service (FakeDependencies). Covers the cart, checkout, order reads, the saga events and the timeout job.
  */
-@Testcontainers
 @DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "management.server.port=0",
@@ -64,17 +62,18 @@ import se.aurellgoods.order.saga.SagaTimeoutJob;
 })
 class OrderServiceIT {
 
-    @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:19");
+    static final PostgreSQLContainer POSTGRES = Containers.postgres();
 
-    @Container
     @ServiceConnection
-    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.4.0");
+    static final KafkaContainer KAFKA = Containers.kafka();
 
-    @Container
     @ServiceConnection(name = "redis")
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8").withExposedPorts(6379);
+    static final GenericContainer<?> REDIS = Containers.redis();
+
+    static {
+        Containers.start(POSTGRES, KAFKA, REDIS);
+    }
 
     static final List<String> SAGA_TOPICS = List.of("inventory.reservation-failed", "payment.captured",
             "payment.failed", "fulfillment.packed", "fulfillment.shipped");

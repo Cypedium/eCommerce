@@ -55,7 +55,7 @@ An order goes from checkout to "Shipped" with one manual step, the warehouse's "
 | notification-service | Emails (**planned**) | RabbitMQ consumer | `notifications` | — |
 | integration-service | Kafka → Azure bridge, carrier labels (**planned**) | RabbitMQ and Kafka consumer | — | — |
 
-Each Java service is a Spring Boot 4.2 application on Java 25, built by the Maven parent in the repo root. They share one library, [platform-starter](../libs/platform-starter/README.md) (§9). A service is a single deployable with its own database. There are no shared tables and no cross-service database reads (CLAUDE.md §4).
+Each Java service is a Spring Boot 4.2 application on Java 25, built by the Maven parent in the repo root. Requests, scheduled jobs and listeners run on virtual threads (set by platform-starter). They share one library, [platform-starter](../libs/platform-starter/README.md) (§9). A service is a single deployable with its own database. There are no shared tables and no cross-service database reads (CLAUDE.md §4).
 
 Inside a service the layers are the same everywhere: thin controllers or listeners, a service layer that owns transactions, Spring Data repositories, and records for DTOs and events.
 

@@ -24,12 +24,14 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Platform schema | With JDBC and Flyway on the classpath, the `outbox` and `processed_event` tables are migrated into a `platform` schema with their own Flyway history, separate from the service's migrations. |
 | Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. |
 | Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. |
+| Virtual threads | `spring.threads.virtual.enabled` defaults to `true`: requests, `@Scheduled` jobs and Kafka and RabbitMQ listeners run on virtual threads, so requests waiting on the database, HTTP or gRPC no longer use up a fixed thread pool. The database pool (Hikari, 10 connections by default) still limits concurrent queries. Set by `PlatformDefaults` as a default property, so a service can turn it off. |
 | Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
 
 ## Configuration
 
 | Property | Default | Meaning |
 | --- | --- | --- |
+| `spring.threads.virtual.enabled` | `true` (set by the starter) | Run requests, jobs and listeners on virtual threads. |
 | `platform.security.issuer-uri` | — (required) | OIDC issuer, e.g. `http://localhost:8080/realms/shop`. The service fails to start without it. |
 | `platform.security.audience` | `shop-api` | Value the `aud` claim must contain. |
 | `platform.security.public-paths` | none | Ant-style paths that need no token, such as a payment provider's webhook. Each one must check its caller another way; CLAUDE.md §7 allows only the Klarna webhook. |
@@ -104,7 +106,7 @@ Every bean backs off if the service defines its own:
 
 ## Tests
 
-`../../mvnw verify -pl libs/platform-starter` starts a real server with a test app, runs a local OIDC issuer (JDK HTTP server and JWKS), and calls it with real signed tokens: missing, malformed, wrong audience, wrong issuer, expired, unknown key, wrong role, validation and unexpected errors. `HealthProbeTest` checks the management-port rule.
+`../../mvnw verify -pl libs/platform-starter` starts a real server with a test app, runs a local OIDC issuer (JDK HTTP server and JWKS), and calls it with real signed tokens: missing, malformed, wrong audience, wrong issuer, expired, unknown key, wrong role, validation and unexpected errors. `HealthProbeTest` checks the management-port rule. `PlatformDefaultsTest` checks the starter's default properties and that a service setting overrides them; the test app also confirms requests run on virtual threads.
 
 `OutboxIT` (Failsafe, needs Docker) runs Postgres 19 and Kafka 4.4 with Testcontainers. It checks:
 

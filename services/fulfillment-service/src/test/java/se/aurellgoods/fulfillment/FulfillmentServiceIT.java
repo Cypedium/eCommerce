@@ -181,6 +181,8 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
         assertThat(status(HttpMethod.POST, "/v1/pick-jobs/" + jobId(orderId) + "/packed", "wanda")).isEqualTo(409);
         assertThat(status(HttpMethod.POST, "/v1/pick-jobs/" + UUID.randomUUID() + "/claim", "wanda")).isEqualTo(404);
         assertThat(status(HttpMethod.POST, "/v1/pick-jobs/nope/packed", "wanda")).isEqualTo(404);
+        assertThat(status(HttpMethod.POST, "/v1/pick-jobs/nope/claim", "admin")).as("role checked before the ID")
+                .isEqualTo(403);
     }
 
     @Test

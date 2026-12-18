@@ -78,6 +78,9 @@ class KlarnaPaymentIT extends PaymentITSupport {
         assertThat(call(HttpMethod.GET, "/v1/payments/" + orderId, null).getStatusCode().value()).isEqualTo(401);
         assertThat(call(HttpMethod.GET, "/v1/payments/" + orderId, "admin").getStatusCode().value()).isEqualTo(403);
         assertThat(call(HttpMethod.GET, "/v1/payments/" + UUID.randomUUID(), "anna").getStatusCode().value()).isEqualTo(404);
+        assertThat(call(HttpMethod.GET, "/v1/payments/not-a-uuid", "anna").getStatusCode().value()).isEqualTo(404);
+        assertThat(call(HttpMethod.GET, "/v1/payments/not-a-uuid", "admin").getStatusCode().value())
+                .as("role checked before the ID").isEqualTo(403);
 
         JsonNode session = lastCall("POST", "/payments/v1/sessions", orderId);
         assertThat(session.path("order_amount").asLong()).isEqualTo(78_200);
@@ -152,6 +155,8 @@ class KlarnaPaymentIT extends PaymentITSupport {
         assertThat(call(HttpMethod.POST, "/v1/webhooks/klarna/" + paymentId, null).getStatusCode().value()).isEqualTo(404);
         assertThat(call(HttpMethod.POST, "/v1/webhooks/klarna/" + UUID.randomUUID() + "?token=x", null)
                 .getStatusCode().value()).isEqualTo(404);
+        assertThat(call(HttpMethod.POST, "/v1/webhooks/klarna/not-a-uuid?token=x", null).getStatusCode().value())
+                .isEqualTo(404);
         assertThat(KLARNA.calls("GET", "/hpp/v1/sessions/")).as("Klarna not asked").hasSize(statusChecks);
 
         assertThat(callback(orderId).getStatusCode().value()).isEqualTo(204);

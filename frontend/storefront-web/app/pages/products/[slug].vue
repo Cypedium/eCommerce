@@ -38,12 +38,8 @@ const maxQuantity = computed(() => Math.min(MAX_SELECTABLE, product.value?.stock
 
 const addToCart = async () => {
   status.value = "";
-  try {
-    await cart.add(current.id, quantity.value);
-    status.value = `Added ${quantity.value} × ${current.name} to your cart.`;
-  } catch {
-    status.value = cart.error;
-  }
+  const added = await cart.add(current.id, quantity.value);
+  status.value = added ? `Added ${quantity.value} × ${current.name} to your cart.` : cart.error;
 };
 </script>
 

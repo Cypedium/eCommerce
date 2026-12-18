@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatMoney } from "@shop/shared";
+import { formatMoney, isQuantity } from "@shop/shared";
 import { useCartStore } from "../stores/cart";
 import { useSessionStore } from "../stores/session";
 
@@ -8,17 +8,15 @@ useSeoMeta({ title: "Your cart", robots: "noindex" });
 const cart = useCartStore();
 const session = useSessionStore();
 
-onMounted(async () => {
-  await Promise.all([cart.load(), session.loaded ? undefined : session.load()]).catch(() => undefined);
+// A failed cart load shows its message from the store; a failed session load just leaves "Sign in to check out".
+onMounted(() => {
+  void Promise.allSettled([cart.load(), session.loaded ? undefined : session.load()]);
 });
 
 const onQuantity = (productId: string, event: Event) => {
   const value = Number((event.target as HTMLInputElement).value);
-  if (Number.isInteger(value) && value >= 1 && value <= 99) cart.setQuantity(productId, value).catch(() => undefined);
+  if (isQuantity(value)) void cart.setQuantity(productId, value);
 };
-
-/** The store keeps the error message for the alert above the table. */
-const removeLine = (productId: string) => cart.remove(productId).catch(() => undefined);
 
 const overStock = computed(() => cart.cart?.lines.some((line) => line.quantity > line.stockAvailable) ?? false);
 </script>
@@ -75,7 +73,7 @@ const overStock = computed(() => cart.cart?.lines.some((line) => line.quantity >
                 :aria-label="`Remove ${line.name} from cart`"
                 title="Remove"
                 :disabled="cart.pending"
-                @click="removeLine(line.productId)"
+                @click="cart.remove(line.productId)"
               >
                 <AppIcon name="trash" :size="20" />
               </button>

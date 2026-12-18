@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Category, ProductSummary } from "@shop/shared";
-import { searchProducts } from "../utils/catalog";
+import { SEARCH_DEBOUNCE_MS, useDebouncedRef } from "../composables/useDebouncedRef";
+import { createSearchIndex } from "../utils/catalog";
 
 const props = defineProps<{
   heading: string;
@@ -11,11 +12,15 @@ const props = defineProps<{
 }>();
 
 const query = ref("");
-const matches = computed(() => searchProducts(props.products, query.value));
+// Filters after typing pauses; clearing the box shows every product at once.
+const searched = useDebouncedRef(query, SEARCH_DEBOUNCE_MS, (value) => value.trim() === "");
+// Rebuilt only when the product list changes, not on every keystroke.
+const search = computed(() => createSearchIndex(props.products));
+const matches = computed(() => search.value(searched.value));
 const resultNote = computed(() => {
-  if (!query.value.trim()) return "";
+  if (!searched.value.trim()) return "";
   const count = matches.value.length;
-  return `${count} ${count === 1 ? "product matches" : "products match"} “${query.value.trim()}”.`;
+  return `${count} ${count === 1 ? "product matches" : "products match"} “${searched.value.trim()}”.`;
 });
 </script>
 
@@ -47,7 +52,7 @@ const resultNote = computed(() => {
     </nav>
     <p class="visually-hidden" role="status" aria-live="polite">{{ resultNote }}</p>
     <p v-if="products.length === 0">No products here yet.</p>
-    <p v-else-if="matches.length === 0">No products match “{{ query.trim() }}”. Try another word.</p>
+    <p v-else-if="matches.length === 0">No products match “{{ searched.trim() }}”. Try another word.</p>
     <ul v-else class="product-grid">
       <li v-for="product in matches" :key="product.id">
         <ProductCard :product="product" />

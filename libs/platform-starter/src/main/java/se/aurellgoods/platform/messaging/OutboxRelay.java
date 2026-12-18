@@ -8,10 +8,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.sql.DataSource;
 
@@ -33,6 +35,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * If Kafka does not acknowledge, the transaction rolls back and the rows are retried on the next run, so delivery is
  * at-least-once (consumers deduplicate with {@link IdempotentConsumer}). A Postgres advisory lock lets only one pod
  * per service relay at a time, which keeps per-key order; a killed pod leaves its rows for the next one.
+ *
+ * <p>The relay runs when {@link #wakeUp()} is called (after a transaction that published commits) and otherwise every
+ * poll interval. Polling catches what a wake-up misses: events committed by a pod that crashed before sending, or a
+ * run that found the lock taken by another pod.
  */
 @Slf4j
 public class OutboxRelay implements SmartLifecycle {
@@ -50,6 +56,7 @@ public class OutboxRelay implements SmartLifecycle {
     private final KafkaTemplate<String, String> kafka;
     private final OutboxProperties properties;
     private final Clock clock;
+    private final AtomicBoolean wakeUpQueued = new AtomicBoolean();
     private ScheduledExecutorService executor;
 
     public OutboxRelay(DataSource dataSource, PlatformTransactionManager transactionManager,
@@ -83,6 +90,29 @@ public class OutboxRelay implements SmartLifecycle {
             return batch.size();
         });
         return published == null ? 0 : published;
+    }
+
+    /**
+     * Runs the relay now, on its own thread, instead of at the next poll. Wake-ups that arrive before that run starts
+     * are merged into it; one that arrives during a run queues one more run, so an event committed meanwhile is not
+     * left for the poll.
+     */
+    public void wakeUp() {
+        ScheduledExecutorService current;
+        synchronized (this) {
+            current = executor;
+        }
+        if (current == null || !wakeUpQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            current.execute(() -> {
+                wakeUpQueued.set(false);
+                drain();
+            });
+        } catch (RejectedExecutionException e) {
+            wakeUpQueued.set(false); // stopping: the next start polls anyway
+        }
     }
 
     /** Deletes published rows older than the retention period. Returns the number deleted. */

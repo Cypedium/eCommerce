@@ -1,13 +1,18 @@
+import { startPolling, type PollingOptions } from "@shop/shared";
 import { onBeforeUnmount, onMounted } from "vue";
 
-/** Runs `task` now and then every `intervalMs` while the component is mounted and the tab is visible. */
-export const usePolling = (task: () => Promise<void> | void, intervalMs: number): void => {
-  let timer: ReturnType<typeof setInterval> | undefined;
+/**
+ * Runs `task` at mount and then every `intervalMs` while the component is mounted (see `startPolling`: paused in a
+ * hidden tab, no overlapping runs, stops once `until` holds).
+ */
+export const usePolling = (
+  task: () => Promise<unknown> | unknown,
+  intervalMs: number,
+  options: Omit<PollingOptions, "immediate"> = {},
+): void => {
+  let stop = (): void => undefined;
   onMounted(() => {
-    void task();
-    timer = setInterval(() => {
-      if (document.visibilityState === "visible") void task();
-    }, intervalMs);
+    stop = startPolling(task, intervalMs, { ...options, immediate: true });
   });
-  onBeforeUnmount(() => clearInterval(timer));
+  onBeforeUnmount(() => stop());
 };

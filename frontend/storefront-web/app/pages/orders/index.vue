@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { formatMoney, type Order } from "@shop/shared";
+import { formatDateTime, formatMoney, type Order } from "@shop/shared";
 import { errorMessage } from "../../utils/errors";
 
 definePageMeta({ middleware: "auth" });
 useSeoMeta({ title: "My orders", robots: "noindex" });
 
 const { data: orders, error, pending } = await useFetch<Order[]>("/api/orders", { key: "my-orders" });
-const dateFormat = new Intl.DateTimeFormat("en-SE", { dateStyle: "medium", timeStyle: "short" });
 </script>
 
 <template>
@@ -31,7 +30,7 @@ const dateFormat = new Intl.DateTimeFormat("en-SE", { dateStyle: "medium", timeS
       <tbody>
         <tr v-for="order in orders" :key="order.id">
           <td><NuxtLink :to="`/orders/${order.id}`">{{ order.number }}</NuxtLink></td>
-          <td>{{ dateFormat.format(new Date(order.createdAt)) }}</td>
+          <td>{{ formatDateTime(order.createdAt) }}</td>
           <td><StatusBadge :status="order.status" /></td>
           <td class="numeric">{{ formatMoney(order.total) }}</td>
         </tr>

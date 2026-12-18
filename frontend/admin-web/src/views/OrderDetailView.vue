@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { formatMoney, isFailedStatus, isTerminalStatus, multiplyMoney, ORDER_STATUS_INFO, type Order } from "@shop/shared";
+import {
+  formatDateTime,
+  formatMoney,
+  isFailedStatus,
+  isTerminalStatus,
+  multiplyMoney,
+  ORDER_STATUS_INFO,
+  type Order,
+} from "@shop/shared";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 import StatusBadge from "../components/StatusBadge.vue";
 import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
-import { formatDateTime } from "../utils/format";
 
 const REFRESH_MS = 5_000;
 
@@ -15,15 +22,15 @@ const orderId = String(useRoute().params.id);
 const order = ref<Order | null>(null);
 const error = ref("");
 
-usePolling(async () => {
-  if (order.value && isTerminalStatus(order.value.status)) return;
+const load = async () => {
   try {
     order.value = await api.orders.get(orderId);
     error.value = "";
   } catch (failure) {
     error.value = errorMessage(failure);
   }
-}, REFRESH_MS);
+};
+usePolling(load, REFRESH_MS, { until: () => !!order.value && isTerminalStatus(order.value.status) });
 
 const failedStep = computed(() => {
   if (!order.value || !isFailedStatus(order.value.status)) return null;

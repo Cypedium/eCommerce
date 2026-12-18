@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { formatMoney, isFailedStatus, isTerminalStatus, multiplyMoney, ORDER_STATUS_INFO, type Order } from "@shop/shared";
+import {
+  formatDateTime,
+  formatMoney,
+  isFailedStatus,
+  isTerminalStatus,
+  multiplyMoney,
+  ORDER_STATUS_INFO,
+  startPolling,
+  type Order,
+} from "@shop/shared";
 import { errorMessage } from "../../utils/errors";
 
 definePageMeta({ middleware: "auth" });
@@ -16,22 +25,18 @@ const { data: order, error, refresh } = await useFetch<Order>(`/api/orders/${enc
 });
 useSeoMeta({ title: () => (order.value ? `Order ${order.value.number}` : "Order"), robots: "noindex" });
 
-const dateFormat = new Intl.DateTimeFormat("en-SE", { dateStyle: "medium", timeStyle: "short" });
 const failed = computed(() => (order.value ? isFailedStatus(order.value.status) : false));
 const info = computed(() => (order.value ? ORDER_STATUS_INFO[order.value.status] : null));
 const failureDetail = computed(() => order.value?.history.at(-1)?.detail);
 
-let timer: ReturnType<typeof setInterval> | undefined;
+// The first load is server-rendered; polling pauses in a hidden tab and stops once the order can no longer change.
+let stopPolling = (): void => undefined;
 onMounted(() => {
-  timer = setInterval(() => {
-    if (order.value && isTerminalStatus(order.value.status)) {
-      clearInterval(timer);
-      return;
-    }
-    refresh();
-  }, POLL_INTERVAL_MS);
+  stopPolling = startPolling(refresh, POLL_INTERVAL_MS, {
+    until: () => !!order.value && isTerminalStatus(order.value.status),
+  });
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => stopPolling());
 </script>
 
 <template>
@@ -88,7 +93,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <h2 class="subheading">History</h2>
       <ol class="history">
         <li v-for="change in order.history" :key="`${change.status}-${change.at}`">
-          <time :datetime="change.at">{{ dateFormat.format(new Date(change.at)) }}</time>
+          <time :datetime="change.at">{{ formatDateTime(change.at) }}</time>
           <span>{{ ORDER_STATUS_INFO[change.status].label }}</span>
           <span v-if="change.detail" class="hint">{{ change.detail }}</span>
         </li>

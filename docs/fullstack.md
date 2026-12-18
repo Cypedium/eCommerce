@@ -179,7 +179,7 @@ frontend/
 ├── storefront-web/        Nuxt storefront with BFF
 ├── admin-web/             Vue admin and warehouse app
 ├── mock-api/              local stand-in for APIM, services and sign-in
-└── packages/shared/       shared types, money and status helpers
+└── packages/shared/       shared types, money and status helpers, catalog GraphQL client
 docs/                      this overview, data flow, sign-in charts, ADRs
 ```
 

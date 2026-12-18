@@ -6,7 +6,7 @@ pnpm workspace for the two MVP web apps, plus what they share.
 | --- | --- | --- |
 | [`storefront-web`](storefront-web/README.md) | Nuxt 4 SSR shop. Its Nitro server is the BFF: it holds the tokens and calls APIM | 3000 |
 | [`admin-web`](admin-web/README.md) | Vue 3 SPA for admins (orders, products, stock) and warehouse staff (pick queue), role-based routes | 5174 |
-| [`packages/shared`](packages/shared) | Domain types, order status labels and money helpers used by both apps | n/a |
+| [`packages/shared`](packages/shared) | Domain types, order status labels, money helpers and the catalog GraphQL client (queries, mutations, error handling) used by both apps; each app passes its own transport | n/a |
 | [`mock-api`](mock-api/README.md) | Local stand-in for APIM, the Java services and the identity provider. Dev only, never deployed | 4000 |
 
 ## Run it locally (no backend needed)

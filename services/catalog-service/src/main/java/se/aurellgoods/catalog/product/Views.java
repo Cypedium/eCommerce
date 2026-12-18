@@ -12,6 +12,16 @@ public final class Views {
     public record Money(int amount, String currency) {
     }
 
+    /** One page of products, shaped as the contract's Relay connection. */
+    public record ProductConnection(List<ProductEdge> edges, PageInfo pageInfo) {
+    }
+
+    public record ProductEdge(String cursor, ProductView node) {
+    }
+
+    public record PageInfo(boolean hasNextPage, String endCursor) {
+    }
+
     public record CategoryView(String id, String slug, String name) {
     }
 

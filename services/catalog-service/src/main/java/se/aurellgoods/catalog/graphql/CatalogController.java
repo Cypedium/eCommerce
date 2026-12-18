@@ -15,6 +15,7 @@ import org.springframework.stereotype.Controller;
 import se.aurellgoods.catalog.product.CatalogService;
 import se.aurellgoods.catalog.product.ProductInput;
 import se.aurellgoods.catalog.product.Views.CategoryView;
+import se.aurellgoods.catalog.product.Views.ProductConnection;
 import se.aurellgoods.catalog.product.Views.ProductView;
 
 /** libs/contracts/graphql/catalog.graphqls. Any valid token may read; mutations need the admin role. */
@@ -27,6 +28,11 @@ public class CatalogController {
     @QueryMapping
     public List<ProductView> products(@Argument String categorySlug, @Argument Integer first) {
         return catalog.products(categorySlug, first);
+    }
+
+    @QueryMapping
+    public ProductConnection productPage(@Argument String categorySlug, @Argument Integer first, @Argument String after) {
+        return catalog.productPage(categorySlug, first, after);
     }
 
     @QueryMapping

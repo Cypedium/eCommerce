@@ -115,7 +115,7 @@ Every bean backs off if the service defines its own:
 
 `../../mvnw verify -pl libs/platform-starter` starts a real server with a test app, runs a local OIDC issuer (JDK HTTP server and JWKS), and calls it with real signed tokens: missing, malformed, wrong audience, wrong issuer, expired, unknown key, wrong role, validation and unexpected errors. `HealthProbeTest` checks the management-port rule. `PlatformDefaultsTest` checks the starter's default properties and that a service setting overrides them; the test app also confirms requests run on virtual threads.
 
-`OutboxIT` (Failsafe, needs Docker) runs Postgres 19 and Kafka 4.4 with Testcontainers. It checks:
+`OutboxIT`, `OutboxWakeUpIT` and `KafkaRetryIT` (Failsafe, need Docker) share one Postgres 19 and one Kafka 4.4 from [test-support](../test-support/README.md). `OutboxIT` checks:
 
 - committed events arrive with their key, headers and payload
 - rolled-back events never arrive

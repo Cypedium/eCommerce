@@ -25,6 +25,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Idempotent consumers | `IdempotentConsumer.runOnce(consumer, eventId, handler)` runs the handler once per event and consumer, inside the caller's transaction. Processed event IDs are kept for 30 days, then deleted every hour in batches (`ProcessedEventCleanup`, in every pod), so the table stops growing. Keep the retention longer than the Kafka topics' retention (Kafka's default is 7 days): a duplicate can only arrive while its record is still in Kafka. |
 | Transactional outbox | With Kafka on the classpath too, `Outbox.publish(topic, key, eventType, payload)` writes the event in the caller's transaction. `OutboxRelay` sends it to Kafka after commit, in order, at least once, from one pod at a time. The commit wakes the relay in the same pod, so the event leaves at once instead of at the next poll. |
 | Virtual threads | `spring.threads.virtual.enabled` defaults to `true`: requests, `@Scheduled` jobs and Kafka and RabbitMQ listeners run on virtual threads, so requests waiting on the database, HTTP or gRPC no longer use up a fixed thread pool. The database pool (Hikari, 10 connections by default) still limits concurrent queries. Set by `PlatformDefaults` as a default property, so a service can turn it off. |
+| Calls to other services | With `spring-boot-starter-security-oauth2-client` in the service and a client-credentials registration, `ServiceToken` gives the service's own access token (cached until shortly before it expires, usable from listeners and jobs) and `ServiceRestClients.create(baseUrl)` builds a `RestClient` with timeouts and that token as `Authorization: Bearer`. The registration's id defaults to `spring.application.name`; the service fails to start if it is missing. For gRPC, pass `token::value` to Spring gRPC's `BearerTokenAuthenticationInterceptor`. |
 | Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
 
 ## Configuration
@@ -44,6 +45,9 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.processed-events.retention` | `30d` | Keep processed event IDs this long. Must exceed the Kafka topics' retention. |
 | `platform.processed-events.cleanup-interval` | `1h` | How often expired IDs are deleted. |
 | `platform.processed-events.batch-size` | `10000` | Rows per delete statement, so a cleanup never holds a long lock. |
+| `platform.service-client.registration-id` | `spring.application.name` | OAuth2 client registration for the service's own token. |
+| `platform.service-client.connect-timeout` | `2s` | Connect timeout of `ServiceRestClients`. |
+| `platform.service-client.read-timeout` | `3s` | Read timeout of `ServiceRestClients`. `create(baseUrl, readTimeout)` overrides it per client. |
 | `platform.kafka.retry.initial-interval` | `1s` | Wait before a failed record's second attempt. |
 | `platform.kafka.retry.multiplier` | `2.0` | Factor applied to the wait after each failure. |
 | `platform.kafka.retry.max-interval` | `1m` | Longest wait between attempts. Keep it well below `max.poll.interval.ms` (5 min), or Kafka moves the partition to another pod. |
@@ -100,11 +104,11 @@ Every bean backs off if the service defines its own:
 - `JwtDecoder`, `PlatformJwtAuthenticationConverter`.
 - Any `ResponseEntityExceptionHandler` replaces `PlatformExceptionHandler`.
 - Any Kafka `CommonErrorHandler` replaces the backoff handler.
+- `OAuth2AuthorizedClientManager`, `ServiceToken`, `ServiceRestClients`.
 
 ## Not yet included
 
 - Avro payloads and a schema registry. Events are JSON until then (ADR 0002).
-- Client-credentials tokens for service-to-service calls and the gRPC auth interceptor. They come with inventory-service.
 - Tracing. The OpenTelemetry Java agent is attached to the container image, so no code is needed here.
 
 ## Tests
@@ -121,5 +125,7 @@ Every bean backs off if the service defines its own:
 - cleanup of published outbox rows and of expired processed event IDs (in batches, keeping recent ones), idempotent consumers, and separate migration histories
 
 `OutboxWakeUpIT` sets the poll interval to one hour and checks that committed events are still sent within seconds: one event, several in one transaction, and a nested `REQUIRES_NEW` transaction that commits before its outer one.
+
+`ServiceClientsTest` checks the registration id default and override, the startup failure for a missing registration, that services without a registration get no client beans, the bearer header, and the read timeout (against a JDK HTTP server).
 
 `KafkaRetryIT` runs Kafka alone: a listener that fails 15 times, more than spring-kafka's default ten attempts, still gets its record, the next record on the partition waits for it, and each attempt is logged with its cause. `KafkaRetryTest` checks the default schedule, the properties and the back-off rules without Docker.

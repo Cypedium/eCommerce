@@ -49,7 +49,7 @@ The PRD's carrier flow puts `label.request` on RabbitMQ for integration-service,
 
 ## Calls to other services
 
-fulfillment-service uses its own client-credentials token (`fulfillment-service` client, scopes `orders.read` and `catalog.read`), cached until shortly before it expires.
+fulfillment-service uses its own client-credentials token (`fulfillment-service` client, scopes `orders.read` and `catalog.read`), cached until shortly before it expires. The token and the HTTP clients come from platform-starter's `ServiceToken` and `ServiceRestClients`; the 5 s read timeout is `platform.service-client.read-timeout` in `application.yml`.
 
 | Service | Call | Used for | Timeout |
 | --- | --- | --- | --- |

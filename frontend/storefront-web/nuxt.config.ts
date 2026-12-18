@@ -30,15 +30,23 @@ export default defineNuxtConfig({
     },
   },
 
-  // Catalog pages are the same for every visitor: cache the rendered HTML briefly (stale-while-revalidate).
-  // Anything per-user (account menu, cart count) renders client-side only, so it never lands in this cache.
   routeRules: {
-    "/": { swr: 60 },
-    "/categories/**": { swr: 60 },
-    "/products/**": { swr: 60 },
-    "/photo-credits": { swr: 3600 },
     "/cart": { ssr: false },
     "/checkout/**": { ssr: false },
+  },
+
+  // Catalog pages are the same for every visitor: in production, cache the rendered HTML briefly
+  // (stale-while-revalidate). Anything per-user (account menu, cart count) renders client-side only, so it never
+  // lands in this cache. Not in dev: a cached page sends its data as a separately cached /_payload.json, and the dev
+  // server keeps both on disk across restarts, so HTML and data from different code or moments could meet and break
+  // hydration. Dev renders every page fresh, with its data inline.
+  $production: {
+    routeRules: {
+      "/": { swr: 60 },
+      "/categories/**": { swr: 60 },
+      "/products/**": { swr: 60 },
+      "/photo-credits": { swr: 3600 },
+    },
   },
 
   nitro: {

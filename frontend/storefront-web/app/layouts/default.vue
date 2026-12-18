@@ -11,10 +11,10 @@ const route = useRoute();
 const loginHref = computed(() => `/auth/login?returnTo=${encodeURIComponent(route.fullPath)}`);
 
 // Per-user state loads in the browser only, so server-rendered catalog pages stay cacheable.
-onMounted(async () => {
+// Session and cart do not depend on each other, so they load in parallel; a failure leaves the other untouched.
+onMounted(() => {
   favorites.load();
-  if (!session.loaded) await session.load().catch(() => undefined);
-  if (!cart.cart) await cart.load().catch(() => undefined);
+  void Promise.allSettled([session.loaded ? undefined : session.load(), cart.cart ? undefined : cart.load()]);
 });
 </script>
 

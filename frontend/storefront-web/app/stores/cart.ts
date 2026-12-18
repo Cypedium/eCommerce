@@ -10,18 +10,30 @@ export const useCartStore = defineStore("cart", () => {
 
   const itemCount = computed(() => cart.value?.itemCount ?? 0);
 
+  /** Number of the most recent request. Only its answer is kept, so a slow older answer cannot overwrite a newer cart. */
+  let latest = 0;
+  /** A load in progress, shared by everyone who asks for the cart meanwhile (layout and cart page). */
+  let loading: Promise<void> | undefined;
+
   const run = async (request: () => Promise<Cart>): Promise<void> => {
+    const id = ++latest;
     pending.value = true;
     error.value = "";
     try {
-      cart.value = await request();
+      const result = await request();
+      if (id === latest) cart.value = result;
     } catch (failure) {
-      error.value = errorMessage(failure);
+      if (id === latest) error.value = errorMessage(failure);
       throw failure;
     } finally {
-      pending.value = false;
+      if (id === latest) pending.value = false;
     }
   };
+
+  const load = (): Promise<void> =>
+    (loading ??= run(() => $fetch<Cart>("/api/cart")).finally(() => {
+      loading = undefined;
+    }));
 
   const path = (productId: string) => `/api/cart/items/${encodeURIComponent(productId)}`;
 
@@ -30,7 +42,7 @@ export const useCartStore = defineStore("cart", () => {
     pending,
     error,
     itemCount,
-    load: () => run(() => $fetch<Cart>("/api/cart")),
+    load,
     add: (productId: string, quantity: number) =>
       run(() => $fetch<Cart>("/api/cart/items", { method: "POST", body: { productId, quantity } })),
     setQuantity: (productId: string, quantity: number) =>

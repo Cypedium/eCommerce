@@ -33,7 +33,7 @@ The app reads `/config.json` at start-up, so one build runs in every environment
 
 `public/config.json` points at the local mock-api, including its built-in sign-in.
 
-To sign in with local Keycloak instead, copy `config.local.example.json` to `config.local.json`. That file is git-ignored. When it exists, `pnpm dev` and `pnpm preview` serve it as `/config.json`. It sits outside `public/`, so it never ends up in a build. The mock API must also trust Keycloak's tokens (`MOCK_API_TRUSTED_ISSUER`, see the root README).
+To sign in with local Keycloak instead, copy `config.local.example.json` to `config.local.json`. That file is git-ignored. When it exists, `pnpm dev` and `pnpm preview` serve it as `/config.json`. It sits outside `public/`, so it never ends up in a build. The mock API must also trust Keycloak's tokens (`MOCK_API_TRUSTED_ISSUER`, see the root README). To use the Java services, set `apiBaseUrl` and `catalogGraphqlUrl` in that file to the local gateway, `http://localhost:8000` and `http://localhost:8000/catalog/graphql`; the gateway answers CORS for this dev server's origin.
 
 In the cluster, the NGINX container writes this file from environment variables when it starts. The deployment is not part of this change.
 

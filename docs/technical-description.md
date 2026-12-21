@@ -28,7 +28,7 @@ flowchart LR
     SHOP([Shopper]) --> SF[storefront-web<br/>Nuxt SSR + BFF]
     STAFF([Admin / warehouse]) --> AW[admin-web<br/>Vue SPA]
     SF & AW -. OIDC .-> IDP[Keycloak locally<br/>Entra External ID in Azure]
-    SF & AW --> GW[API gateway<br/>mock API locally, APIM planned]
+    SF & AW --> GW[API gateway<br/>nginx locally, APIM planned]
     GW --> SVC[Spring Boot services]
     SVC <--> KAFKA[(Kafka)]
     SVC <--> RMQ[(RabbitMQ)]
@@ -46,7 +46,8 @@ An order goes from checkout to "Shipped" with one manual step, the warehouse's "
 | --- | --- | --- | --- | --- |
 | storefront-web | Shop UI, server-rendered; BFF that holds the shopper's tokens | Nuxt SSR | Server-side sessions | 3000 |
 | admin-web | Admin and warehouse UI, role-based routes | Vue SPA | Tokens in memory | 5174 |
-| mock-api | Local stand-in for the gateway and the services, used until the frontends point at Java | REST, GraphQL | In memory | 4000 |
+| gateway (nginx) | Local stand-in for APIM: routes by path to the services, answers CORS ([ADR 0010](adr/0010-local-api-gateway.md)) | HTTP | None | 8000 |
+| mock-api | Stand-in for the gateway, the services and the identity provider, for frontend work without the Java services | REST, GraphQL | In memory | 4000 |
 | catalog-service | Products, categories, prices, displayed stock | GraphQL | `catalog` | 8101 / 9101 |
 | inventory-service | Stock and reservations | gRPC, admin REST | `inventory` | 8102 / 9102 / gRPC 9202 |
 | order-service | Carts, checkout, orders, saga state | REST | `orders`, Redis | 8103 / 9103 |
@@ -84,7 +85,7 @@ Inside a service the layers are the same everywhere: thin controllers or listene
 | Klarna → payment-service | REST webhook | Per-payment secret in the URL | "Status changed" nudge | — |
 | Kubernetes → every service | HTTP, management port | None (cluster-internal port) | Liveness and readiness | — |
 
-Today the frontends still call the mock API. Pointing them at the Java services, through a local gateway, is the next step (§14).
+Locally, both frontends call the Java services through the nginx gateway on port 8000, or the mock API when the services are not running. After checkout, the storefront BFF reads the payment page from `GET /v1/payments/{orderId}`, because order-service's checkout answer has none ([ADR 0010](adr/0010-local-api-gateway.md)).
 
 ## 4. The order saga
 
@@ -385,6 +386,7 @@ Commands: `./mvnw verify` (needs Docker), `./mvnw -T 1C verify` (services in par
 | RabbitMQ 4.4 | `localhost:5672`, UI on 15672 | Services declare their own queues |
 | Redis 8 | `localhost:6379` | Password from `.env` |
 | Keycloak 26.8 | http://localhost:8080 | Realm imported on first start only; later realm changes need the admin console, `kcadm.sh`, or `docker compose down -v` |
+| Gateway (nginx 1.30) | http://localhost:8000 | Routes `/v1/*` and `/catalog/graphql` to the services on the host; the frontends' API base URL |
 
 Run the Java services with the `local` profile, either `./mvnw -pl services/<name> spring-boot:run -Dspring-boot.run.profiles=local` or **All services** in IntelliJ. The `local` profile:
 
@@ -421,7 +423,6 @@ MVP targets still to be measured with load tests:
 
 | Gap | Impact | Plan |
 | --- | --- | --- |
-| Frontends still use the mock API; no local gateway in front of the Java services | The UI does not exercise the real backend yet | Next branch: local gateway, storefront polls `GET /v1/payments/{orderId}` |
 | notification-service and integration-service not built | No emails; labels come from the carrier simulator | Next services |
 | Klarna adapter not run against the real Playground | Only tested against `FakeKlarna` | Run once credentials exist |
 | No refunds | Payments captured after a cancellation need an admin | P2 |
@@ -430,6 +431,7 @@ MVP targets still to be measured with load tests:
 | One outbox relay per service at a time | Throughput limited to one pod's sending rate (ample for 20 orders/s) | Revisit if needed |
 | JSON events, no schema registry | Compatibility is checked by review, not by tooling | Avro and a registry; contract tests |
 | Order and pick-job lists stop at 200 items; the frontends still read the catalog with the capped `products` | Older orders and jobs beyond 200 are not shown | Page them with a cursor and a `Link` header ([ADR 0009](adr/0009-cursor-paging.md)); move the frontends to `productPage` |
+| order-service's first `ReserveStock` after a start can pass its 3 s deadline while the gRPC channel and the client-credentials token are set up | The first checkout after a restart can fail with 503 "inventory-service is unavailable"; a retry succeeds | Fetch the token and connect the channel at start-up, or retry once on `DEADLINE_EXCEEDED` before the first success |
 | No CI, Helm, AKS or observability yet | Everything is verified locally | Later in P1 |
 
 ## References
@@ -444,6 +446,7 @@ MVP targets still to be measured with load tests:
   - [0007: Kafka listener retries](adr/0007-kafka-listener-retries.md)
   - [0008: storefront BFF caching, validation, photos](adr/0008-storefront-bff-performance-and-validation.md)
   - [0009: cursor paging](adr/0009-cursor-paging.md)
+  - [0010: local gateway](adr/0010-local-api-gateway.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)

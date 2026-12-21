@@ -94,7 +94,7 @@ pnpm --filter admin-web dev        # http://localhost:5174
 git clone <repo-url> ecommerce-platform
 cd ecommerce-platform
 cp .env.example .env        # then fill in every empty value (e.g. openssl rand -base64 24)
-docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak
+docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak, and the gateway on :8000
 ./mvnw spring-boot:run -pl services/catalog-service -Dspring-boot.run.profiles=local   # demo catalog; repeat per service, or run them from your IDE
 pnpm install
 pnpm --filter storefront-web dev
@@ -103,7 +103,7 @@ pnpm --filter admin-web dev
 
 **From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
 
-- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service` and `fulfillment-service` with the `local` profile, then `admin-web` and `storefront-web`. Start `mock-api` on its own while the frontends still use it.
+- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service` and `fulfillment-service` with the `local` profile, then `admin-web` and `storefront-web`. The frontends use the mock API until you point them at the gateway (see [Frontends against the Java services](#frontends-against-the-java-services)); then `mock-api` is not needed.
 - **Before the first run:**
   - Start the Docker stack.
   - Run `pnpm install`.
@@ -119,6 +119,7 @@ The local stack (`docker-compose.yml`) binds every port to `127.0.0.1` only. All
 | Kafka 4.4 (KRaft) | `localhost:9092`, `kafka:29092` from containers | Auto-create is off. `local/kafka/create-topics.sh` creates the saga topics (3 partitions each) |
 | RabbitMQ 4.4 | `localhost:5672`, UI at http://localhost:15672 | User `RABBITMQ_USER` / `RABBITMQ_PASSWORD`. Services declare their own queues |
 | Keycloak 26.8 | http://localhost:8080, admin console at `/admin` | Realm `shop`, imported from `local/keycloak/shop-realm.json` |
+| Gateway (nginx 1.30) | http://localhost:8000 (`GATEWAY_PORT`) | Stands in for APIM: routes `/v1/*` and `/catalog/graphql` to the services on the host and answers CORS for the admin app. Checks no tokens; the services do. Routes in `local/gateway/nginx.conf`, [ADR 0010](docs/adr/0010-local-api-gateway.md) |
 
 Keycloak realm `shop`:
 
@@ -138,6 +139,22 @@ To sign in to the frontends with Keycloak while the mock API still stands in for
 2. **Admin:** copy `frontend/admin-web/config.local.example.json` to `frontend/admin-web/config.local.json`. The dev server serves it as `/config.json`. Sign in as `admin` or `warehouse`.
 3. **Mock API:** copy `frontend/mock-api/.env.example` to `frontend/mock-api/.env`. Its `MOCK_API_TRUSTED_ISSUER` makes the mock accept Keycloak's access tokens. The mock checks the RS256 signature against Keycloak's keys, the issuer, the `shop-api` audience and the expiry.
 4. Restart `pnpm dev:mock-api`, the storefront and the admin app.
+
+### Frontends against the Java services
+
+With the Docker stack and all five services running, point both apps at the gateway instead of the mock API:
+
+1. **Storefront:** in `frontend/storefront-web/.env`, set:
+   - `NUXT_API_BASE_URL=http://localhost:8000`
+   - `NUXT_CATALOG_GRAPHQL_URL=http://localhost:8000/catalog/graphql`
+   - `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop`
+   - `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`
+2. **Admin:** in `frontend/admin-web/config.local.json`, set `apiBaseUrl` to `http://localhost:8000` and `catalogGraphqlUrl` to `http://localhost:8000/catalog/graphql`, with Keycloak as `oidcAuthority` (see `config.local.example.json`).
+3. Restart the storefront and the admin app. The storefront must run on port 3000: Keycloak accepts its sign-in callback only there.
+
+Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
+
+A service that is not running gives `503 Service Unavailable` from the gateway. Right after the services start, the first checkout can fail with "inventory-service is unavailable" (503): order-service's first gRPC call to inventory-service can pass its 3 s deadline while the channel and token are set up. Try again; the next one goes through.
 
 Keycloak imports the realm only when it does not exist yet. After changing `shop-realm.json`, reset with `docker compose down -v` (this deletes all local data) and start again.
 

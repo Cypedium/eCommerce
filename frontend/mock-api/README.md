@@ -1,8 +1,8 @@
 # mock-api (local development only)
 
-A single Node process that stands in for everything the frontends talk to, so they run before the Java services exist:
+A single Node process that stands in for everything the frontends talk to, so they run without the Java services. To run them against the real services instead, see the root README, "Frontends against the Java services":
 
-- **APIM + services:** the REST and GraphQL contracts in `libs/contracts`, backed by in-memory data. It follows the real saga: stock is reserved at checkout, the payment outcome comes from the Klarna test page, a pick job is created on capture, and packing triggers a PostNord-style label and "Shipped" about 3 s later. Orders left unpaid for 15 minutes are cancelled and their stock released.
+- **APIM + services:** the REST and GraphQL contracts in `libs/contracts`, backed by in-memory data. It follows the real saga: stock is reserved at checkout, the payment page comes from `GET /v1/payments/{orderId}` (not from checkout, as with payment-service), the payment outcome comes from the Klarna test page, a pick job is created on capture, and packing triggers a PostNord-style label and "Shipped" about 3 s later. Orders left unpaid for 15 minutes are cancelled and their stock released.
 - **Identity provider:** OIDC discovery, Authorization Code + PKCE, refresh tokens and client credentials, with a page to pick a test user. Tokens are HS256 JWTs signed with a key generated at start-up, so they stop working when the process restarts.
 - **Klarna test page:** `/klarna-test/pay`, with Approve and Decline.
 

@@ -59,6 +59,8 @@ order-service uses its own client-credentials token (`order-service` client, sco
 
 **Start-up warm-up.** Before order-service reports ready, `InventoryChannelWarmUp` fetches the service token and connects the gRPC channel to inventory-service (at most 5 s). A cold first `ReserveStock` otherwise spent its deadline on that, and on a busy machine the first checkout after a start failed with 503. If inventory-service is not reachable yet, order-service still starts and the channel is left idle, so the first checkout connects at once instead of waiting out a reconnect backoff. inventory-service loads the identity provider's signing keys at start-up for the same reason (platform-starter's `JwtDecoderWarmUp`).
 
+`CheckoutWarmUp` also prepares checkout's database and Redis access before ready (at most 10 s). It runs the Idempotency-Key lookup for an order that does not exist, inserts a throwaway order and rolls the transaction back, and reads a cart that does not exist. It takes no order number and writes no outbox event, so it leaves no trace. Measured locally on a cold start: the first checkout went from 1.18 s to 0.70 s (the lookup from 446 ms to 10 ms), and the first cart change from about 3 s to 0.6 s, because Lettuce no longer opens the Redis connection inside a request. A step that fails is logged at INFO and left to the first request.
+
 ## Data
 
 - **Redis:** one hash per shopper, `cart:<sub>`, expiring 30 days after the last change.

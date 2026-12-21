@@ -22,12 +22,17 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
@@ -110,6 +115,9 @@ class OrderServiceIT {
     @Autowired
     private SagaTimeoutJob timeoutJob;
 
+    @Autowired
+    private ApplicationContext context;
+
     /** Shopper and admin tokens; the platform's real converter maps the roles. */
     @TestConfiguration
     static class TestTokens {
@@ -147,6 +155,22 @@ class OrderServiceIT {
     }
 
     // ---- security ----
+
+    /** The start-up warm-up runs checkout's queries against the real stores and leaves no order behind. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @SuppressWarnings("unchecked")
+    void checkoutWarmUpLeavesNoTrace(CapturedOutput output) {
+        long orders = jdbc.queryForObject("select count(*) from orders", Long.class);
+
+        context.getBean("checkoutWarmUp", ApplicationListener.class).onApplicationEvent(null);
+
+        assertThat(output).contains("Checkout warm-up: database read in", "Checkout warm-up: database write in",
+                "Checkout warm-up: Redis read in");
+        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(orders);
+        assertThat(jdbc.queryForObject("select count(*) from order_line where product_id = 'warm-up'", Long.class))
+                .isZero();
+    }
 
     @Test
     void everyEndpointNeedsAToken() {

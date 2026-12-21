@@ -150,6 +150,20 @@ export interface CheckoutResult {
   nextAction?: { type: "redirect"; url: string };
 }
 
+/**
+ * payment-service's view of an order's payment (libs/contracts/openapi/payment-service.v1.yaml). PENDING: the payment
+ * page is being prepared. AWAITING_SHOPPER: nextAction holds it. CAPTURED and FAILED are final.
+ */
+export type PaymentStatus = "PENDING" | "AWAITING_SHOPPER" | "AUTHORIZED" | "CAPTURED" | "FAILED";
+
+export interface Payment {
+  orderId: string;
+  status: PaymentStatus;
+  amount: Money;
+  failureReason?: string;
+  nextAction?: { type: "redirect"; url: string };
+}
+
 export const PICK_JOB_STATUSES = ["OPEN", "CLAIMED", "PACKED"] as const;
 export type PickJobStatus = (typeof PICK_JOB_STATUSES)[number];
 

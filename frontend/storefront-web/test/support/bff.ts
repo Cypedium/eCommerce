@@ -2,7 +2,7 @@
  * Runs the real BFF route handlers in an h3 app, with Nitro's auto-imports stubbed and a fake
  * identity provider + API behind `fetch`. No network, no Nuxt build.
  */
-import type { Cart, Category, Order, Product } from "@shop/shared";
+import type { Cart, Category, Order, Payment, Product } from "@shop/shared";
 import { createApp, createRouter, toWebHandler, type EventHandler } from "h3";
 import { vi } from "vitest";
 import * as authUtils from "../../server/utils/auth";
@@ -86,6 +86,10 @@ export interface Upstream {
   tokenTtlS: number;
   /** Delay before the identity provider answers a token request, so parallel requests really overlap. */
   tokenDelayMs: number;
+  /** What payment-service answers for order o-1; null is 404 (order.placed not consumed yet). */
+  payment: Payment | null;
+  /** When set, payment-service fails with this status instead. */
+  paymentStatus: number | undefined;
   issued: number;
 }
 
@@ -98,8 +102,18 @@ export const upstream: Upstream = {
   codes: new Map(),
   tokenTtlS: 300,
   tokenDelayMs: 0,
+  payment: null,
+  paymentStatus: undefined,
   issued: 0,
 };
+
+export const PAYMENT_PAGE = "http://klarna.test/pay";
+export const awaitingShopper = (): Payment => ({
+  orderId: "o-1",
+  status: "AWAITING_SHOPPER",
+  amount: { amount: 0, currency: "SEK" },
+  nextAction: { type: "redirect", url: PAYMENT_PAGE },
+});
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -213,7 +227,10 @@ const handleApi = (method: string, url: URL, token: string, body: Record<string,
     upstream.carts.set(token, lines.filter((line) => line.productId !== decodeURIComponent(itemMatch[1]!)));
     return json(cartOf(token));
   }
-  if (method === "POST" && path === "/checkout") return json({ order: order("o-1"), nextAction: { url: "http://klarna.test/pay" } }, 201);
+  // Like order-service: the payment page comes from payment-service, not from checkout (ADR 0005).
+  if (method === "POST" && path === "/checkout") return json({ order: order("o-1") }, 201);
+  if (method === "GET" && path === "/payments/o-1" && upstream.paymentStatus) return problem(upstream.paymentStatus, "Payment failure");
+  if (method === "GET" && path === "/payments/o-1") return upstream.payment ? json(upstream.payment) : problem(404, "Payment not found");
   if (method === "GET" && path === "/orders") return json([order("o-1")]);
   const orderMatch = path.match(/^\/orders\/(.+)$/);
   if (method === "GET" && orderMatch) return orderMatch[1] === "o-1" ? json(order("o-1")) : problem(404, "Order not found");
@@ -277,6 +294,8 @@ export const resetUpstream = (products: Product[] = [product("p1"), product("p2"
     codes: new Map(),
     tokenTtlS: 300,
     tokenDelayMs: 0,
+    payment: awaitingShopper(),
+    paymentStatus: undefined,
   });
 };
 

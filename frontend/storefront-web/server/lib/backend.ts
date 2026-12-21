@@ -1,8 +1,16 @@
-import { createCatalogClient, type Cart, type CheckoutResult, type GraphqlResponse, type Order, type ShippingAddress } from "@shop/shared";
+import {
+  createCatalogClient,
+  type Cart,
+  type CheckoutResult,
+  type GraphqlResponse,
+  type Order,
+  type Payment,
+  type ShippingAddress,
+} from "@shop/shared";
 import { BackendError, toProblem } from "./errors.ts";
 
 /**
- * Client for the platform APIs behind APIM: order-service REST and catalog-service GraphQL.
+ * Client for the platform APIs behind APIM: order-service and payment-service REST, catalog-service GraphQL.
  * Shapes follow libs/contracts. Every call carries a bearer token; the BFF never calls anonymously.
  */
 
@@ -62,6 +70,9 @@ export const createBackend = (config: BackendConfig, accessToken: string, fetchI
 
     listOrders: () => rest<Order[]>("GET", "/orders"),
     getOrder: (orderId: string) => rest<Order>("GET", `/orders/${encodeURIComponent(orderId)}`),
+
+    /** payment-service: 404 until it has consumed order.placed. */
+    getPayment: (orderId: string) => rest<Payment>("GET", `/payments/${encodeURIComponent(orderId)}`),
   };
 };
 

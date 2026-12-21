@@ -127,7 +127,10 @@ services:
     restart: unless-stopped
     # Local stand-in for APIM (ADR 0010): routes /v1/* and /catalog/graphql to the services running on the host.
     ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
-    volumes: [./local/gateway/nginx.conf:/etc/nginx/nginx.conf:ro]
+    volumes:
+      - ./local/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./local/gateway/start.sh:/start.sh:ro
+    command: ["sh", "/start.sh"]
     # Docker Desktop provides host.docker.internal; on Linux this line adds it.
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:

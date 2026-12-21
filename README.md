@@ -154,7 +154,7 @@ With the Docker stack and all five services running, point both apps at the gate
 
 Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
 
-A service that is not running gives `503 Service Unavailable` from the gateway. Right after the services start, the first checkout can fail with "inventory-service is unavailable" (503): order-service's first gRPC call to inventory-service can pass its 3 s deadline while the channel and token are set up. Try again; the next one goes through.
+A service that is not running gives `503 Service Unavailable` from the gateway.
 
 Keycloak imports the realm only when it does not exist yet. After changing `shop-realm.json`, reset with `docker compose down -v` (this deletes all local data) and start again.
 

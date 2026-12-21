@@ -8,6 +8,7 @@ import {
   type CheckoutResult,
   type Order,
   type OrderStatus,
+  type Payment,
   type PickJob,
   type Product,
   type ProductImage,
@@ -94,6 +95,8 @@ export const createStore = (options: StoreOptions) => {
   const carts = new Map<string, Map<string, number>>();
   const orders = new Map<string, Order>();
   const idempotency = new Map<string, string>();
+  /** Where the payment page sends the shopper back to, by order ID. */
+  const returnUrls = new Map<string, string>();
   const pickJobs = new Map<string, PickJob>();
   let orderSequence = 100000;
 
@@ -295,8 +298,7 @@ export const createStore = (options: StoreOptions) => {
     ): CheckoutResult => {
       const previous = idempotency.get(`${customer.sub}:${idempotencyKey}`);
       if (previous) {
-        const order = requireOrder(previous);
-        return { order, nextAction: paymentAction(order.id, returnUrl) };
+        return { order: requireOrder(previous) };
       }
       const address = parsed(parseShippingAddress, shippingAddress);
       const cart = getCart(customer.sub);
@@ -332,9 +334,11 @@ export const createStore = (options: StoreOptions) => {
       };
       transition(order, "STOCK_RESERVED");
       orders.set(order.id, order);
+      returnUrls.set(order.id, returnUrl);
       idempotency.set(`${customer.sub}:${idempotencyKey}`, order.id);
       carts.delete(customer.sub);
-      return { order, nextAction: paymentAction(order.id, returnUrl) };
+      // Like order-service: no nextAction here; the payment page comes from getPaymentFor (ADR 0005).
+      return { order };
     },
 
     // ---- order-service: orders ----
@@ -357,7 +361,27 @@ export const createStore = (options: StoreOptions) => {
 
     getOrder: requireOrder,
 
-    // ---- payment-service (provider webhook outcome) ----
+    // ---- payment-service ----
+    /** The shopper's view of an order's payment, as GET /v1/payments/{orderId} gives it. Other shoppers' orders: 404. */
+    getPaymentFor: (sub: string, orderId: string): Payment => {
+      const order = orders.get(orderId);
+      if (!order || order.customerId !== sub) throw notFound(`Payment for order ${orderId}`);
+      const base = { orderId: order.id, amount: order.total };
+      switch (order.status) {
+        case "PLACED":
+          return { ...base, status: "PENDING" };
+        case "STOCK_RESERVED":
+          return { ...base, status: "AWAITING_SHOPPER", nextAction: paymentAction(order.id) };
+        case "PAYMENT_FAILED":
+          return { ...base, status: "FAILED", failureReason: "DECLINED" };
+        case "CANCELLED":
+          return { ...base, status: "FAILED", failureReason: "EXPIRED" };
+        default:
+          return { ...base, status: "CAPTURED" };
+      }
+    },
+
+    // provider webhook outcome
     completePayment: (orderId: string, approved: boolean): Order => {
       const order = requireOrder(orderId);
       if (order.status !== "STOCK_RESERVED") return order; // duplicate webhook: idempotent
@@ -443,12 +467,10 @@ export const createStore = (options: StoreOptions) => {
     },
   };
 
-  function paymentAction(orderId: string, returnUrl: string): CheckoutResult["nextAction"] {
-    const order = orders.get(orderId);
-    if (!order || order.status !== "STOCK_RESERVED") return undefined;
+  function paymentAction(orderId: string): Payment["nextAction"] {
     const url = new URL(`${options.publicUrl}/klarna-test/pay`);
     url.searchParams.set("orderId", orderId);
-    url.searchParams.set("returnUrl", returnUrl);
+    url.searchParams.set("returnUrl", returnUrls.get(orderId) ?? "");
     return { type: "redirect", url: url.toString() };
   }
 };

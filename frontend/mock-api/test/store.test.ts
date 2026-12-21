@@ -45,9 +45,8 @@ describe("mock store saga", () => {
   it("takes a paid order all the way to Shipped with a tracking number", () => {
     const { store, runScheduled } = setup();
     store.addToCart(anna.sub, "prod-1001", 2);
-    const { order, nextAction } = store.checkout(anna, "key-0001", address, RETURN_URL);
+    const { order } = store.checkout(anna, "key-0001", address, RETURN_URL);
     expect(order.status).toBe("STOCK_RESERVED");
-    expect(nextAction?.url).toContain("/klarna-test/pay");
     expect(store.getCart(anna.sub).itemCount).toBe(0);
     expect(store.getProductBySlug("cast-iron-pan-28")?.stockAvailable).toBe(23);
 
@@ -71,6 +70,48 @@ describe("mock store saga", () => {
       "SHIPPED",
     ]);
     expect(store.getProductBySlug("cast-iron-pan-28")?.stockAvailable).toBe(23);
+  });
+
+  it("hands out the payment page through the payment, not the checkout (ADR 0005)", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1001", 1);
+    const result = store.checkout(anna, "key-0009", address, RETURN_URL);
+    expect(result.nextAction).toBeUndefined();
+
+    const payment = store.getPaymentFor(anna.sub, result.order.id);
+    expect(payment).toMatchObject({ orderId: result.order.id, status: "AWAITING_SHOPPER", amount: result.order.total });
+    const page = new URL(payment.nextAction!.url);
+    expect(page.pathname).toBe("/klarna-test/pay");
+    expect(page.searchParams.get("orderId")).toBe(result.order.id);
+    expect(page.searchParams.get("returnUrl")).toBe(RETURN_URL);
+    expect(store.checkout(anna, "key-0009", address, RETURN_URL).nextAction).toBeUndefined();
+  });
+
+  it("reports captured, declined and expired payments without a payment page", () => {
+    const { store, advance } = setup();
+    const paymentStatus = (key: string, settle: (orderId: string) => void) => {
+      store.addToCart(anna.sub, "prod-1002", 1);
+      const { order } = store.checkout(anna, key, address, RETURN_URL);
+      settle(order.id);
+      const { status, failureReason, nextAction } = store.getPaymentFor(anna.sub, order.id);
+      return { status, failureReason, nextAction };
+    };
+    expect(paymentStatus("key-p1", (id) => store.completePayment(id, true))).toEqual({ status: "CAPTURED" });
+    expect(paymentStatus("key-p2", (id) => store.completePayment(id, false))).toEqual({ status: "FAILED", failureReason: "DECLINED" });
+    expect(
+      paymentStatus("key-p3", () => {
+        advance(SAGA_TIMEOUT_MS + 1);
+        store.sweepStuckOrders();
+      }),
+    ).toEqual({ status: "FAILED", failureReason: "EXPIRED" });
+  });
+
+  it("hides other customers' payments", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    const { order } = store.checkout(anna, "key-0010", address, RETURN_URL);
+    expect(status(() => store.getPaymentFor(bertil.sub, order.id))).toBe(404);
+    expect(status(() => store.getPaymentFor(anna.sub, "no-such-order"))).toBe(404);
   });
 
   it("releases reserved stock when the payment fails", () => {

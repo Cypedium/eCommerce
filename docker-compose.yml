@@ -126,7 +126,11 @@ services:
     image: nginx:1.30-alpine
     restart: unless-stopped
     # Local stand-in for APIM (ADR 0010): routes /v1/* and /catalog/graphql to the services running on the host.
-    ports: ["127.0.0.1:${GATEWAY_PORT:-8000}:8000"]
+    # Both loopbacks: on Windows "localhost" tries ::1 first, and a port published on 127.0.0.1 only made every new
+    # connection wait about 2 s for that attempt to fail. Still reachable from this machine only.
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8000"
+      - "[::1]:${GATEWAY_PORT:-8000}:8000"
     volumes:
       - ./local/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./local/gateway/start.sh:/start.sh:ro

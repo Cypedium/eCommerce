@@ -119,7 +119,7 @@ The local stack (`docker-compose.yml`) binds every port to `127.0.0.1` only. All
 | Kafka 4.4 (KRaft) | `localhost:9092`, `kafka:29092` from containers | Auto-create is off. `local/kafka/create-topics.sh` creates the saga topics (3 partitions each) |
 | RabbitMQ 4.4 | `localhost:5672`, UI at http://localhost:15672 | User `RABBITMQ_USER` / `RABBITMQ_PASSWORD`. Services declare their own queues |
 | Keycloak 26.8 | http://localhost:8080, admin console at `/admin` | Realm `shop`, imported from `local/keycloak/shop-realm.json` |
-| Gateway (nginx 1.30) | http://localhost:8000 (`GATEWAY_PORT`) | Stands in for APIM: routes `/v1/*` and `/catalog/graphql` to the services on the host and answers CORS for the admin app. Checks no tokens; the services do. Routes in `local/gateway/nginx.conf`, [ADR 0010](docs/adr/0010-local-api-gateway.md) |
+| Gateway (nginx 1.30) | http://localhost:8000 (`GATEWAY_PORT`), on both `127.0.0.1` and `[::1]` | Stands in for APIM: routes `/v1/*` and `/catalog/graphql` to the services on the host and answers CORS for the admin app. Checks no tokens; the services do. Routes in `local/gateway/nginx.conf`, [ADR 0010](docs/adr/0010-local-api-gateway.md) |
 
 Keycloak realm `shop`:
 

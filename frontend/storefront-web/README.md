@@ -49,11 +49,13 @@ Per-user parts of the layout (account menu, cart count) render only in the brows
 | `GET /api/cart` | guest or customer | guest cart priced from catalog, or `GET /v1/cart` |
 | `POST /api/cart/items` | guest or customer | guest cart, or `POST /v1/cart/items` |
 | `PATCH`, `DELETE /api/cart/items/:productId` | guest or customer | guest cart, or `/v1/cart/items/{id}` |
-| `POST /api/checkout` | customer | `POST /v1/checkout` with `Idempotency-Key` |
+| `POST /api/checkout` | customer | `POST /v1/checkout` with `Idempotency-Key`, then `GET /v1/payments/{orderId}` until the payment page is ready (see below) |
 | `GET /api/orders`, `GET /api/orders/:id` | customer | `/v1/orders` (the service enforces ownership) |
 | `GET /auth/login?returnTo=` | none | Starts sign-in (`returnTo` must be a relative path) |
 | `GET /auth/callback` | none | Code exchange, ID token checks, new session key, guest-cart merge |
 | `POST /auth/logout` | none | Ends the session and the identity provider session |
+
+**Payment page after checkout.** order-service places the order, and payment-service prepares the Klarna page once it has consumed `order.placed` (ADR 0005), so checkout's answer has no `nextAction`. The BFF then reads `GET /v1/payments/{orderId}` every 300 ms for up to 10 s and returns the page as `nextAction`, so the checkout page still gets one answer and redirects. 404 and `PENDING` mean "not yet". A payment that is already authorized, captured or failed ends the wait without a page, and the shopper goes to the order page. After 10 s the BFF answers 503 "the payment page is not ready yet"; the order is placed, and **Continue to payment** again sends the same `Idempotency-Key`, which returns the same order and waits again ([ADR 0010](../../docs/adr/0010-local-api-gateway.md)).
 
 `POST`, `PATCH` and `DELETE` requests must carry an `Origin` header matching `NUXT_PUBLIC_SITE_URL` (CSRF protection on top of `SameSite=Lax`). Errors from the services pass through as RFC 7807 problem details.
 

@@ -61,4 +61,12 @@ describe("backend client", () => {
     await createBackend(config, "t", fetchMock).getOrder("a/b");
     expect(callOf(fetchMock)[0]).toBe("https://apim.test/v1/orders/a%2Fb");
   });
+
+  it("reads an order's payment from payment-service with the shopper's token", async () => {
+    const fetchMock = vi.fn(async () => json({ orderId: "o1", status: "PENDING", amount: { amount: 1, currency: "SEK" } }));
+    await expect(createBackend(config, "token-1", fetchMock).getPayment("o1")).resolves.toMatchObject({ status: "PENDING" });
+    const [url, init] = callOf(fetchMock);
+    expect(url).toBe("https://apim.test/v1/payments/o1");
+    expect(init.headers).toMatchObject({ authorization: "Bearer token-1" });
+  });
 });

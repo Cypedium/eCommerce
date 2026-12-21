@@ -57,7 +57,9 @@ The catalog has 130 products with real photos (see [mock-api](mock-api/README.md
 
 ## Against the real stack
 
-Point the apps at APIM and the identity provider instead of the mock:
+Locally, the nginx gateway in `docker-compose.yml` stands in for APIM on `http://localhost:8000`: see the root README, "Frontends against the Java services".
+
+Point the apps at APIM (or the local gateway) and the identity provider instead of the mock:
 
 - storefront: `NUXT_API_BASE_URL`, `NUXT_CATALOG_GRAPHQL_URL`, `NUXT_OIDC_ISSUER`, `NUXT_OIDC_CLIENT_ID`, `NUXT_OIDC_CLIENT_SECRET`
 - admin: the values in `/config.json` (written by the container at start-up)

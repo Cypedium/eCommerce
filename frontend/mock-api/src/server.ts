@@ -399,6 +399,11 @@ export const createMockApi = (options: MockApiOptions) => {
       return send(res, 200, store.getOrder(match[1]!));
     }
 
+    // ---- payment-service ----
+    if ((match = path.match(/^\/v1\/payments\/([\w-]+)$/)) && method === "GET") {
+      return send(res, 200, store.getPaymentFor(customer(req).sub, match[1]!));
+    }
+
     // ---- inventory-service (proposed admin API) ----
     if ((match = path.match(/^\/v1\/admin\/stock\/([\w-]+)$/)) && method === "PUT") {
       requireRole(authenticate(req), "admin");

@@ -1,6 +1,6 @@
 # Admin sign-in with Keycloak
 
-How admins and warehouse staff sign in to `admin-web`, work and sign out. Locally, Keycloak is the identity provider (realm `shop`) and the mock API stands in for APIM and the services. In Azure, Entra External ID and APIM take those roles; the flow is the same.
+How admins and warehouse staff sign in to `admin-web`, work and sign out. Locally, Keycloak is the identity provider (realm `shop`) and the nginx gateway stands in for APIM in front of the services (or the mock API stands in for both, for frontend-only work). In Azure, Entra External ID and APIM take those roles; the flow is the same.
 
 Unlike the storefront, admin-web has no server of its own. It is a Vue single-page app and a **public client**: the browser talks to Keycloak directly with Authorization Code + PKCE through `oidc-client-ts`, with no client secret. Tokens are kept **in memory only**, never in `localStorage`. See the [storefront sign-in](storefront-sign-in.md) for the server-side variant.
 
@@ -25,7 +25,7 @@ sequenceDiagram
     actor Staff as Admin or warehouse user
     participant App as admin-web<br/>(Vue SPA in the browser)
     participant KC as Keycloak<br/>(realm shop)
-    participant API as Mock API<br/>(later APIM + services)
+    participant API as Services via gateway<br/>(or mock API; APIM in Azure)
 
     Note over Staff,API: Start-up
     Staff->>App: Open http://localhost:5174/orders

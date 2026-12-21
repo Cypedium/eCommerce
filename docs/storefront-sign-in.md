@@ -1,6 +1,6 @@
 # Storefront sign-in with Keycloak
 
-How a shopper signs in to the storefront, shops and signs out. Locally, Keycloak is the identity provider (realm `shop`) and the mock API stands in for APIM and the services. In Azure, Entra External ID and APIM take those roles; the flow is the same.
+How a shopper signs in to the storefront, shops and signs out. Locally, Keycloak is the identity provider (realm `shop`) and the nginx gateway stands in for APIM in front of the services (or the mock API stands in for both, for frontend-only work). In Azure, Entra External ID and APIM take those roles; the flow is the same.
 
 The Nuxt server acts as a BFF (backend for frontend). Tokens stay on the server. The browser only gets an HttpOnly session cookie (`shop_session`) holding a session ID.
 
@@ -11,7 +11,7 @@ The Nuxt server acts as a BFF (backend for frontend). Tokens stay on the server.
 3. The BFF checks `state`, then swaps the `code`, the PKCE verifier and its client secret for tokens. It checks the ID token's issuer, audience, `nonce` and expiry.
 4. The BFF gives the session a new ID (against session fixation), moves the guest cart into the shopper's cart and redirects to the page the shopper came from.
 5. For each API call, the browser sends only the cookie. The BFF adds the shopper's access token, and refreshes it first when less than 30 s remain.
-6. The API (the mock now, the Spring services later) checks the token: RS256 signature against Keycloak's keys, issuer, `shop-api` audience, expiry and role.
+6. The API (the Spring services, or the mock API) checks the token: RS256 signature against Keycloak's keys, issuer, `shop-api` audience, expiry and role.
 7. Signed-out visitors still see the catalog: the BFF calls the API with its own client-credentials token (scope `catalog.read`).
 8. **Sign out** deletes the server-side session and the cookie, then ends the Keycloak session.
 
@@ -24,7 +24,7 @@ sequenceDiagram
     participant Browser
     participant BFF as Storefront BFF<br/>(Nuxt server)
     participant KC as Keycloak<br/>(realm shop)
-    participant API as Mock API<br/>(later APIM + services)
+    participant API as Services via gateway<br/>(or mock API; APIM in Azure)
 
     Note over Shopper,API: Sign in: Authorization Code + PKCE
     Shopper->>Browser: Click "Sign in"

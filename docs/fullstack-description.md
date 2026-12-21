@@ -14,7 +14,8 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | --- | --- |
 | Storefront (Nuxt) | ✅ Built: catalog, search, favorites, sale prices, cart, checkout, order tracking. The BFF caches catalog reads and checks request bodies with the shared rules. |
 | Admin and warehouse app (Vue) | ✅ Built: orders, products, stock, pick queue, role-based pages |
-| Mock API | ✅ Stands in for APIM and all services until they exist |
+| Mock API | ✅ Stands in for APIM, the services and sign-in, for frontend work without the Java services |
+| Local gateway | ✅ nginx on port 8000 stands in for APIM, so both apps run against the Java services |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
 | Sign-in | ✅ Both apps sign in with Keycloak locally |
 | Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
@@ -40,7 +41,7 @@ flowchart LR
     end
 
     IDP[Keycloak locally<br/>Entra External ID in Azure]
-    APIM[Azure API Management<br/>mock API locally]
+    APIM[Azure API Management<br/>nginx gateway locally]
 
     subgraph SVC[Spring Boot services]
         CAT[catalog-service<br/>GraphQL]
@@ -191,6 +192,7 @@ Still to come: the other services, `integration/`, `deploy/`, `infra/`, `tests/`
 | --- | --- |
 | Storefront | http://localhost:3000 |
 | Admin and warehouse app | http://localhost:5174 |
+| Gateway to the Java services (APIM stand-in) | http://localhost:8000 |
 | Mock API | http://localhost:4000 |
 | Keycloak (realm `shop`, admin console at `/admin`) | http://localhost:8080 |
 | RabbitMQ management | http://localhost:15672 |
@@ -236,6 +238,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0007](adr/0007-kafka-listener-retries.md) | Kafka listener retries: unlimited backoff in platform-starter, every attempt logged, no dead-letter topic |
 | [ADR 0008](adr/0008-storefront-bff-performance-and-validation.md) | Storefront: catalog cache in the BFF, product summaries, shared request validation, photo loading without `@nuxt/image` |
 | [ADR 0009](adr/0009-cursor-paging.md) | Cursor paging: catalog `productPage` connection, keyset on creation order, `Link` header for REST lists later |
+| [ADR 0010](adr/0010-local-api-gateway.md) | Local nginx gateway in front of the Java services; the storefront BFF waits for the payment page after checkout |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |

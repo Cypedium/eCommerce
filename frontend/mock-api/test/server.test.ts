@@ -100,6 +100,16 @@ describe("mock api auth", () => {
     expect(response.status).toBe(403);
   });
 
+  it("answers payment reads for customers only, and 404 for an unknown order", async () => {
+    expect((await fetch(`${baseUrl}/v1/payments/no-such-order`)).status).toBe(401);
+    const admin = await signIn("staff-admin");
+    const asAdmin = await fetch(`${baseUrl}/v1/payments/no-such-order`, { headers: { authorization: `Bearer ${admin}` } });
+    expect(asAdmin.status).toBe(403);
+    const anna = await signIn("cust-anna");
+    const asAnna = await fetch(`${baseUrl}/v1/payments/no-such-order`, { headers: { authorization: `Bearer ${anna}` } });
+    expect(asAnna.status).toBe(404);
+  });
+
   it("lets an admin list orders", async () => {
     const token = await signIn("staff-admin");
     const response = await fetch(`${baseUrl}/v1/admin/orders`, { headers: { authorization: `Bearer ${token}` } });

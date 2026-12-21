@@ -3,10 +3,13 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ADA,
   ANNA,
+  API,
+  awaitingShopper,
   createBff,
   createBrowser,
   installNitroGlobals,
   ISSUER,
+  PAYMENT_PAGE,
   product,
   resetUpstream,
   sessionRecords,
@@ -30,6 +33,9 @@ beforeEach(() => {
 
 const session = async () => (await browser.readJson<{ user: SessionUser | null }>(await browser.request("GET", "/api/session"))).user;
 const cart = async (response: Response) => browser.readJson<Cart>(response);
+const checkoutCall = () => upstream.calls.findLast((call) => call.url === `${API}/v1/checkout`);
+const KEY = "6f1c1c55-2d0e-4c5c-9e0e-3d7c6b3e7f10";
+const ADDRESS = { fullName: "Anna", street: "Storgatan 1", postalCode: "111 22", city: "Stockholm", country: "SE", email: ANNA.email };
 
 describe("BFF sign-in", () => {
   it("starts signed out with only an HttpOnly session cookie", async () => {
@@ -315,8 +321,31 @@ describe("BFF shopper cart, checkout and orders", () => {
     const address = { fullName: "Anna", street: "Storgatan 1", postalCode: "111 22", city: "Stockholm", country: "SE", email: ANNA.email };
     const response = await browser.request("POST", "/api/checkout", { idempotencyKey: key, shippingAddress: address });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ order: { id: "o-1" }, nextAction: { url: "http://klarna.test/pay" } });
-    expect(upstream.calls.at(-1)?.body).toEqual({ shippingAddress: address, returnUrl: `${SITE}/checkout/complete` });
+    expect(await response.json()).toMatchObject({ order: { id: "o-1" }, nextAction: { url: PAYMENT_PAGE } });
+    expect(checkoutCall()?.body).toEqual({ shippingAddress: address, returnUrl: `${SITE}/checkout/complete` });
+  });
+
+  it("gets the payment page from payment-service with the shopper's token", async () => {
+    await browser.signIn(ANNA);
+    await browser.request("POST", "/api/checkout", { idempotencyKey: KEY, shippingAddress: ADDRESS });
+    const paymentCall = upstream.calls.find((call) => call.url === `${API}/v1/payments/o-1`);
+    expect(paymentCall?.authorization).toBe(checkoutCall()?.authorization);
+  });
+
+  it("sends the shopper to the order page when there is nothing left to pay", async () => {
+    await browser.signIn(ANNA);
+    upstream.payment = { ...awaitingShopper(), status: "FAILED", nextAction: undefined };
+    const result = await browser.readJson<{ nextAction?: unknown }>(
+      await browser.request("POST", "/api/checkout", { idempotencyKey: KEY, shippingAddress: ADDRESS }),
+    );
+    expect(result.nextAction).toBeUndefined();
+  });
+
+  it("passes a payment-service failure on, so the shopper can try again", async () => {
+    await browser.signIn(ANNA);
+    upstream.paymentStatus = 500;
+    const response = await browser.request("POST", "/api/checkout", { idempotencyKey: KEY, shippingAddress: ADDRESS });
+    expect(response.status).toBe(500);
   });
 
   it.each([
@@ -341,7 +370,7 @@ describe("BFF shopper cart, checkout and orders", () => {
     await browser.signIn(ANNA);
     const address = { fullName: " Anna ", street: "Storgatan 1", postalCode: "111 22", city: "Stockholm ", country: "SE", email: ANNA.email, phone: "" };
     await browser.request("POST", "/api/checkout", { idempotencyKey: "6f1c1c55-2d0e-4c5c-9e0e-3d7c6b3e7f10", shippingAddress: address });
-    expect((upstream.calls.at(-1)?.body as { shippingAddress: unknown }).shippingAddress).toEqual({
+    expect((checkoutCall()?.body as { shippingAddress: unknown }).shippingAddress).toEqual({
       fullName: "Anna",
       street: "Storgatan 1",
       postalCode: "111 22",

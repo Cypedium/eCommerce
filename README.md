@@ -110,7 +110,7 @@ pnpm --filter admin-web dev
   - Set the project's Node interpreter to Node 26 (Settings > Languages & Frameworks > Node.js).
 - **While it runs:** the Services tool window (`Alt+8`) shows each one's log. Build with `Ctrl+F9` and DevTools restarts the changed Java service.
 
-The local stack (`docker-compose.yml`) binds every port to `127.0.0.1` only. All passwords and secrets come from `.env`, which is git-ignored:
+The local stack (`docker-compose.yml`) binds every port to loopback only, on both `127.0.0.1` and `[::1]`, so `localhost` connects at once on Windows too (it tries `::1` first). All passwords and secrets come from `.env`, which is git-ignored:
 
 | Service | Address | Notes |
 | --- | --- | --- |

@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import se.aurellgoods.platform.security.JwtDecoderWarmUp;
 import se.aurellgoods.platform.security.PlatformSecurityAutoConfiguration;
 import se.aurellgoods.platform.security.PlatformSecurityProperties;
 import se.aurellgoods.platform.web.PlatformExceptionHandler;
@@ -42,6 +43,12 @@ class AutoConfigurationTest {
     void serviceCanReplaceTheDecoder() {
         security.withUserConfiguration(OwnDecoder.class)
                 .run(context -> assertThat(context.getBean(JwtDecoder.class)).isSameAs(OwnDecoder.DECODER));
+    }
+
+    @Test
+    void warmsUpTheDecoderTheServiceUses() {
+        security.withUserConfiguration(OwnDecoder.class)
+                .run(context -> assertThat(context).hasSingleBean(JwtDecoderWarmUp.class));
     }
 
     @Test

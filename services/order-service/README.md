@@ -57,6 +57,8 @@ order-service uses its own client-credentials token (`order-service` client, sco
 | catalog-service | GraphQL `productsByIds` | Names, prices and stock for the cart and checkout | 2 s connect, 3 s read |
 | inventory-service | gRPC `ReserveStock`, `ReleaseStock` | Reserving stock at checkout; releasing it on timeout | 3 s deadline |
 
+**Start-up warm-up.** Before order-service reports ready, `InventoryChannelWarmUp` fetches the service token and connects the gRPC channel to inventory-service (at most 5 s). A cold first `ReserveStock` otherwise spent its deadline on that, and on a busy machine the first checkout after a start failed with 503. If inventory-service is not reachable yet, order-service still starts and the channel is left idle, so the first checkout connects at once instead of waiting out a reconnect backoff. inventory-service loads the identity provider's signing keys at start-up for the same reason (platform-starter's `JwtDecoderWarmUp`).
+
 ## Data
 
 - **Redis:** one hash per shopper, `cart:<sub>`, expiring 30 days after the last change.

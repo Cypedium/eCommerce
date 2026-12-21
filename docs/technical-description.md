@@ -78,7 +78,7 @@ Inside a service the layers are the same everywhere: thin controllers or listene
 | Storefront BFF → services | REST, GraphQL | Shopper's access token for cart, checkout and orders; the BFF's own `catalog.read` token for every catalog read, so answers can be cached for 30 s and shared | Catalog, cart, checkout, orders | — |
 | admin-web → services | REST, GraphQL | Admin or warehouse access token | Orders, products, stock, pick queue | — |
 | order-service → catalog-service | GraphQL `productsByIds` | Client credentials, `catalog.read` | Names, prices and stock for cart and checkout | 2 s connect, 3 s read |
-| order-service → inventory-service | gRPC `ReserveStock`, `ReleaseStock` | Client credentials, `inventory.reserve` | Reserve at checkout; release on timeout | 3 s deadline |
+| order-service → inventory-service | gRPC `ReserveStock`, `ReleaseStock` | Client credentials, `inventory.reserve` | Reserve at checkout; release on timeout | 3 s deadline. The channel, token and inventory's signing keys are prepared at start-up, so a cold first call does not spend it |
 | fulfillment-service → order-service | REST `GET /v1/admin/orders/{id}` | Client credentials, `orders.read` | Lines and shipping address for the pick job | 2 s connect, 5 s read |
 | fulfillment-service → catalog-service | GraphQL `productsByIds` | Client credentials, `catalog.read` | SKUs | 2 s connect, 5 s read |
 | payment-service → Klarna | REST (Payments, HPP, Order Management) | Basic auth (Playground API key) | Session, authorization, capture, cancel | 3 s connect, 10 s read |
@@ -431,7 +431,6 @@ MVP targets still to be measured with load tests:
 | One outbox relay per service at a time | Throughput limited to one pod's sending rate (ample for 20 orders/s) | Revisit if needed |
 | JSON events, no schema registry | Compatibility is checked by review, not by tooling | Avro and a registry; contract tests |
 | Order and pick-job lists stop at 200 items; the frontends still read the catalog with the capped `products` | Older orders and jobs beyond 200 are not shown | Page them with a cursor and a `Link` header ([ADR 0009](adr/0009-cursor-paging.md)); move the frontends to `productPage` |
-| order-service's first `ReserveStock` after a start can pass its 3 s deadline while the gRPC channel and the client-credentials token are set up | The first checkout after a restart can fail with 503 "inventory-service is unavailable"; a retry succeeds | Fetch the token and connect the channel at start-up, or retry once on `DEADLINE_EXCEEDED` before the first success |
 | No CI, Helm, AKS or observability yet | Everything is verified locally | Later in P1 |
 
 ## References

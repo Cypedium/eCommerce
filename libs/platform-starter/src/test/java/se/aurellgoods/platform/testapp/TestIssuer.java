@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 import com.nimbusds.jose.JOSEException;
@@ -28,6 +29,7 @@ public final class TestIssuer implements AutoCloseable {
     public static final String AUDIENCE = "shop-api";
 
     private final RSAKey key = generateKey("test-key");
+    private final List<String> requests = new CopyOnWriteArrayList<>();
     private final HttpServer server;
     private final String issuer;
 
@@ -47,6 +49,11 @@ public final class TestIssuer implements AutoCloseable {
 
     public String issuer() {
         return issuer;
+    }
+
+    /** The paths requested so far (discovery document, JWKS), in order. */
+    public List<String> requests() {
+        return List.copyOf(requests);
     }
 
     /** A valid token for {@code sub} with the given roles; {@code customizer} can break any claim. */
@@ -93,7 +100,8 @@ public final class TestIssuer implements AutoCloseable {
         }
     }
 
-    private static void respond(HttpExchange exchange, String body) throws IOException {
+    private void respond(HttpExchange exchange, String body) throws IOException {
+        requests.add(exchange.getRequestURI().getPath());
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
         exchange.sendResponseHeaders(200, bytes.length);

@@ -2,6 +2,8 @@ package se.aurellgoods.order.clients;
 
 import java.util.List;
 
+import io.grpc.ManagedChannel;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.grpc.client.ChannelBuilderOptions;
@@ -27,11 +29,23 @@ class ServiceClientsConfiguration {
         return clients.create(properties.catalogGraphqlUrl());
     }
 
-    /** Channel "inventory": target and deadline from spring.grpc.client.channel.inventory.*. */
-    @Bean
-    InventoryServiceGrpc.InventoryServiceBlockingStub inventoryStub(GrpcChannelFactory channels, ServiceToken token) {
-        var channel = channels.createChannel("inventory", ChannelBuilderOptions.defaults()
+    /**
+     * Channel "inventory": target from spring.grpc.client.channel.inventory.*. The channel factory shuts it down, so the
+     * bean has no destroy method of its own.
+     */
+    @Bean(destroyMethod = "")
+    ManagedChannel inventoryChannel(GrpcChannelFactory channels, ServiceToken token) {
+        return channels.createChannel("inventory", ChannelBuilderOptions.defaults()
                 .withInterceptors(List.of(new BearerTokenAuthenticationInterceptor(token::value))));
-        return InventoryServiceGrpc.newBlockingStub(channel);
+    }
+
+    @Bean
+    InventoryServiceGrpc.InventoryServiceBlockingStub inventoryStub(ManagedChannel inventoryChannel) {
+        return InventoryServiceGrpc.newBlockingStub(inventoryChannel);
+    }
+
+    @Bean
+    InventoryChannelWarmUp inventoryChannelWarmUp(ManagedChannel inventoryChannel, ServiceToken token) {
+        return new InventoryChannelWarmUp(inventoryChannel, token);
     }
 }

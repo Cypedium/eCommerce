@@ -14,7 +14,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 
 | Concern | Behavior |
 | --- | --- |
-| Authentication | OAuth2 resource server. Every request needs a valid bearer token, except paths listed in `platform.security.public-paths`: RS256 signature from the issuer's JWKS, `iss`, `exp`/`nbf` and `aud` (must contain `shop-api`) are checked. Keys are fetched lazily on the first request, so a service can start before the IdP. |
+| Authentication | OAuth2 resource server. Every request needs a valid bearer token, except paths listed in `platform.security.public-paths`: RS256 signature from the issuer's JWKS, `iss`, `exp`/`nbf` and `aud` (must contain `shop-api`) are checked. Keys are loaded while the service starts (`JwtDecoderWarmUp`, before it reports ready, at most 5 s), so the first request does not pay for them. A service still starts when the IdP is down or slow: the keys are then loaded on the first request. |
 | Roles and scopes | The flat `roles` claim becomes `ROLE_<role>` (`@PreAuthorize("hasRole('admin')")`). `scope` (Keycloak) or `scp` (Entra) becomes `SCOPE_<scope>`. `Authentication.getName()` is the token's `sub`. |
 | Method security | `@PreAuthorize` is enabled. |
 | Sessions | Stateless: no session, no cookie, CSRF off (bearer tokens only). |

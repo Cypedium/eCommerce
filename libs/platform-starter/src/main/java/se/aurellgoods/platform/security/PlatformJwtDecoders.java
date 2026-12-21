@@ -19,7 +19,10 @@ public final class PlatformJwtDecoders {
     private PlatformJwtDecoders() {
     }
 
-    /** Lazily resolves the issuer's keys on the first request, so a service can start before the IdP is up. */
+    /**
+     * Lazily resolves the issuer's keys on first use, so a service can start before the IdP is up. A failed attempt is
+     * not kept: the next decode tries again. {@link JwtDecoderWarmUp} makes that first use happen during start-up.
+     */
     public static JwtDecoder fromIssuer(String issuerUri, String audience) {
         Assert.hasText(issuerUri, "platform.security.issuer-uri must be set");
         Assert.hasText(audience, "platform.security.audience must not be blank");

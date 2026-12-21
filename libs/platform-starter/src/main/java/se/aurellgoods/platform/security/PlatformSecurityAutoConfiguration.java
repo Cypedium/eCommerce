@@ -49,6 +49,13 @@ public class PlatformSecurityAutoConfiguration {
         return PlatformJwtDecoders.fromIssuer(properties.issuerUri(), properties.audience());
     }
 
+    /** Loads the issuer's keys during start-up instead of on the first request; see {@link JwtDecoderWarmUp}. */
+    @Bean
+    @ConditionalOnMissingBean
+    JwtDecoderWarmUp platformJwtDecoderWarmUp(JwtDecoder jwtDecoder) {
+        return new JwtDecoderWarmUp(jwtDecoder);
+    }
+
     @Bean
     @ConditionalOnMissingBean
     PlatformJwtAuthenticationConverter platformJwtAuthenticationConverter() {

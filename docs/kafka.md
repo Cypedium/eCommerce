@@ -1,0 +1,73 @@
+# Kafka topics, producers and consumers
+
+Every Kafka producer and consumer in the services as the code stands today. Producers write through the transactional outbox (`outbox.publish(...)`), and consumers are `@KafkaListener` methods behind an idempotent-consumer check. Topic names come from each service's `application.yml`.
+
+```mermaid
+flowchart LR
+    %% Services
+    order["order-service"]
+    inventory["inventory-service"]
+    payment["payment-service"]
+    fulfillment["fulfillment-service"]
+    catalog["catalog-service"]
+
+    %% Topics
+    tOrderPlaced(["order.placed<br/><i>OrderPlaced</i>"])
+    tStockChanged(["inventory.stock-changed<br/><i>StockChanged</i>"])
+    tStockReserved(["inventory.stock-reserved<br/><i>StockReserved</i>"])
+    tReservationFailed(["inventory.reservation-failed<br/><i>ReservationFailed</i>"])
+    tPaymentCaptured(["payment.captured<br/><i>PaymentCaptured</i>"])
+    tPaymentFailed(["payment.failed<br/><i>PaymentFailed</i>"])
+    tPacked(["fulfillment.packed<br/><i>OrderPacked</i>"])
+    tShipped(["fulfillment.shipped<br/><i>OrderShipped</i>"])
+
+    %% Producers
+    order --> tOrderPlaced
+    inventory --> tStockChanged
+    inventory --> tStockReserved
+    inventory --> tReservationFailed
+    payment --> tPaymentCaptured
+    payment --> tPaymentFailed
+    fulfillment --> tPacked
+    fulfillment --> tShipped
+
+    %% Consumers
+    tOrderPlaced -->|start payment| payment
+    tStockChanged -->|update stock view| catalog
+    tStockReserved -->|capture payment| payment
+    tReservationFailed -->|CANCELLED| order
+    tPaymentCaptured -->|PAYMENT_CAPTURED| order
+    tPaymentCaptured -->|commit reservation| inventory
+    tPaymentCaptured -->|enqueue pick job| fulfillment
+    tPaymentFailed -->|PAYMENT_FAILED| order
+    tPaymentFailed -->|release stock| inventory
+    tPacked -->|PACKED| order
+    tPacked -->|request label| fulfillment
+    tShipped -->|SHIPPED + tracking| order
+
+    classDef service fill:#e8f0fe,stroke:#3b6fd8,color:#0b2a66
+    classDef topic fill:#fff4e0,stroke:#d98a00,color:#5a3a00
+    class order,inventory,payment,fulfillment,catalog service
+    class tOrderPlaced,tStockChanged,tStockReserved,tReservationFailed,tPaymentCaptured,tPaymentFailed,tPacked,tShipped topic
+```
+
+## Topic table
+
+| Topic | Event type | Key | Producer | Consumers (what they do) |
+| --- | --- | --- | --- | --- |
+| `order.placed` | `OrderPlaced` | `orderId` | order-service | payment-service: starts the payment |
+| `inventory.stock-changed` | `StockChanged` | `productId` | inventory-service | catalog-service: updates its stock view |
+| `inventory.stock-reserved` | `StockReserved` | `orderId` | inventory-service | payment-service: captures the payment |
+| `inventory.reservation-failed` | `ReservationFailed` | `orderId` | inventory-service | order-service: order → `CANCELLED` |
+| `payment.captured` | `PaymentCaptured` | `orderId` | payment-service | order-service: order → `PAYMENT_CAPTURED`<br>inventory-service: commits the reservation<br>fulfillment-service: sends a pick job to RabbitMQ `fulfillment.pick` |
+| `payment.failed` | `PaymentFailed` | `orderId` | payment-service | order-service: order → `PAYMENT_FAILED`<br>inventory-service: releases the stock |
+| `fulfillment.packed` | `OrderPacked` | `orderId` | fulfillment-service | order-service: order → `PACKED`<br>fulfillment-service: requests a shipping label |
+| `fulfillment.shipped` | `OrderShipped` | `orderId` | fulfillment-service | order-service: order → `SHIPPED` with tracking number |
+
+## Notes
+
+- inventory-service publishes `stock-reserved` and `reservation-failed` when order-service calls gRPC `ReserveStock` at checkout, not in response to a Kafka event.
+- fulfillment-service consumes its own `fulfillment.packed` topic, so the label request goes through the outbox and is retried like any other consumer.
+- Where the code lives:
+  - Producers: `OrderEvents`, `InventoryEvents`, `PaymentEvents`, `FulfillmentEvents`
+  - Consumers: each service's `SagaEventsListener`, inventory's `PaymentEventsListener` and catalog's `StockChangedListener`

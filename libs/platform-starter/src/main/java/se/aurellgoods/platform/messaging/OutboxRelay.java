@@ -85,8 +85,8 @@ public class OutboxRelay implements SmartLifecycle {
             }
             List<CompletableFuture<SendResult<String, String>>> sends = batch.stream().map(this::send).toList();
             awaitAll(sends);
-            jdbc.batchUpdate("update platform.outbox set published_at = now() where id = ?", batch, batch.size(),
-                    (statement, event) -> statement.setObject(1, event.id()));
+            jdbc.batchUpdate("update platform.outbox set published_at = now() where id = ?",
+                    batch.stream().map(event -> new Object[] {event.id()}).toList());
             return batch.size();
         });
         return published == null ? 0 : published;

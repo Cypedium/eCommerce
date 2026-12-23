@@ -30,6 +30,7 @@ Do not add dependencies or change versions without asking.
 ```
 services/              # one Spring Boot Maven module per service
 libs/platform-starter/ # shared starter: security, tracing, outbox
+libs/test-support/     # shared Testcontainers for integration tests (test scope)
 libs/contracts/        # gRPC .proto, GraphQL schema, OpenAPI, Avro event schemas
 frontend/              # pnpm workspace: storefront-web, admin-web, shared packages
 integration/           # Logic Apps workflows, APIM config

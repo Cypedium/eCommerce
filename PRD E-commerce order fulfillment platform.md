@@ -4,7 +4,7 @@ Dec 10, 2026 · @Mike · Status: Draft
 
 ## Overview
 
-We will build an online store whose orders flow through inventory, payment, warehouse and carrier steps without manual work. The backend is Java microservices and the storefront is Nuxt (server-rendered Vue) and the admin app is a Vue.js SPA. The MVP ships a thin, working slice of every core technology. Later phases add scale and resilience, plus partner integrations.
+We will build an online store whose orders flow through inventory, payment, warehouse and carrier steps without manual work. The backend is Java microservices and the storefront is Nuxt (server-rendered Vue) and the admin app is one Vue.js SPA with role-based routes for admins and warehouse staff. The MVP ships a thin, working slice of every core technology. Later phases add scale and resilience, plus partner integrations.
 
 **Problem.** Small and mid-size merchants run orders through spreadsheets, email and manual carrier bookings. Stock is oversold, customers get no status updates, and every new sales channel means another hand-built integration.
 
@@ -44,10 +44,10 @@ The MVP is a walking skeleton. A signed-in customer can buy one product, and the
 | Cart and checkout | Add to cart, checkout, one shipping address | REST, Vue |
 | Sign in | Customer sign-up and sign-in; admin role | OAuth2/OIDC (Authorization Code + PKCE) |
 | Stock reservation | Checkout reserves stock synchronously | gRPC |
-| Payment | Card payment through a payment provider in test mode | REST (provider webhook) |
+| Payment | Klarna payment in test mode (BankID for Swedish bank payments) | REST (Klarna webhook) |
 | Order lifecycle | `OrderPlaced` → `StockReserved` → `PaymentCaptured` → `OrderShipped` | Kafka, event-driven saga |
 | Warehouse work | Pick-and-pack job per order; admin marks it packed | RabbitMQ |
-| Shipping label | Logic App calls one carrier sandbox and returns a tracking number | Azure Logic Apps |
+| Shipping label | Logic App calls the PostNord sandbox and returns a tracking number | Azure Logic Apps |
 | Public API edge | All browser and partner traffic goes through one gateway | Azure API Management |
 | Order status | Customer order page and admin order list | REST, Vue |
 | Email | Confirmation and shipped emails | RabbitMQ |
@@ -130,10 +130,10 @@ Requirements are grouped by domain. Each has an ID and the phase it ships in (P1
 | INV-1 | Inventory | Reserve stock at checkout; release on failure or timeout (15 min) | P1 |
 | INV-2 | Inventory | Stock per warehouse; route orders to the nearest warehouse with stock | P2 |
 | INV-3 | Inventory | Low-stock alerts to admins | P2 |
-| PAY-1 | Payment | Card payment via provider in test mode, with webhook confirmation | P1 |
+| PAY-1 | Payment | Klarna payment in test mode, with webhook confirmation | P1 |
 | PAY-2 | Payment | Refunds, partial captures | P2 |
 | FUL-1 | Fulfillment | Pick-and-pack job per order, claimed by one worker at a time | P1 |
-| FUL-2 | Fulfillment | Shipping label and tracking number from a carrier | P1 (one carrier) / P2 (several) |
+| FUL-2 | Fulfillment | Shipping label and tracking number from a carrier | P1 (PostNord) / P2 (several) |
 | FUL-3 | Fulfillment | Split shipments across warehouses | P3 |
 | NOT-1 | Notifications | Email on confirmed, shipped, delivered | P1 |
 | NOT-2 | Notifications | SMS and user notification preferences | P2 |
@@ -147,7 +147,32 @@ Requirements are grouped by domain. Each has an ID and the phase it ships in (P1
 
 Each business domain is its own Spring Boot service with its own Postgres database. Services talk synchronously only where the user is waiting. Everything else flows through events.
 
-&#91;embedded content: system architecture · 5 services, 2 brokers, Azure edge\]
+```mermaid
+%% Users wait only on REST, GraphQL and gRPC; the rest flows through events. Azure services: APIM, Entra ID, Logic Apps.
+flowchart TB
+    storefront["Storefront (Nuxt)"] --> apim
+    admin["Admin app (Vue)"] --> apim
+    partners["Partners (P3)"] --> apim
+    apim["Azure API Management<br/><small>JWT check, rate limits, routing</small>"]
+    apim -.- entra["Entra ID<br/><small>OIDC tokens</small>"]
+    subgraph aks["AKS cluster"]
+        catalog["Catalog<br/><small>GraphQL</small>"]
+        orders["Orders<br/><small>REST + saga</small>"]
+        inventory["Inventory<br/><small>gRPC</small>"]
+        payment["Payment<br/><small>REST, webhook</small>"]
+        fulfillment["Fulfillment<br/><small>REST</small>"]
+        kafka[["Kafka · domain events (order.placed, payment.captured …)"]]
+        rabbit[["RabbitMQ · work queues (pick jobs, emails, label requests)"]]
+        notification["Notification service"]
+        label["Label request consumer"]
+    end
+    apim --> catalog & orders & payment & fulfillment
+    orders -- gRPC --> inventory
+    catalog & orders & inventory & payment & fulfillment <--> kafka
+    kafka --> rabbit
+    rabbit --> notification & label
+    label --> logic["Logic Apps"] --> carrier["Carrier API"]
+```
 
 The browser waits only on the calls above the Kafka bar. Everything from payment onward moves through Kafka events and RabbitMQ work queues.
 
@@ -160,9 +185,10 @@ The browser waits only on the calls above the Kafka bar. Everything from payment
 | catalog-service | Products, categories, prices | GraphQL | Kafka `inventory.stock-changed` |
 | order-service | Carts, orders, saga state | REST | Kafka (all order topics), gRPC to inventory |
 | inventory-service | Stock and reservations | gRPC | Kafka `order.*` |
-| payment-service | Payments, refunds | REST (provider webhook) | Kafka `inventory.stock-reserved` |
+| payment-service | Payments, refunds | REST (Klarna webhook) | Kafka `inventory.stock-reserved` |
 | fulfillment-service | Pick jobs, shipments | REST (warehouse UI) | Kafka `payment.captured`, RabbitMQ `fulfillment.pick` |
 | notification-service | Templates, delivery log | none | RabbitMQ `notify.email` |
+| agent-service (P2) | Agent runs, proposals, audit log | REST (admin approvals, storefront chat) | Kafka `order.*`, `payment.*`, `fulfillment.*`; service APIs through APIM |
 
 ### Which protocol where
 
@@ -196,6 +222,27 @@ The order saga is choreographed: each service reacts to events and emits its own
 - RabbitMQ queues have a retry exchange (3 attempts, exponential backoff) and a dead-letter queue shown in the admin app.
 - A saga timeout job cancels orders stuck more than 15 minutes in one state and releases stock.
 
+## AI agents
+
+Agents start in P2 and take over the exceptions that the automated saga cannot resolve. The MVP ships with no product agents, so the 10-week walking skeleton keeps its scope; its only agent is the nightly test agent in CI/CD.
+
+| Agent | What it does | Reads and acts through | Phase |
+| --- | --- | --- | --- |
+| Order exception agent | Detects stuck or failed sagas (payment declined, stock-out after reservation, label error), finds the cause, then retries or proposes a fix to an admin | Kafka `order.*`, `payment.*`, `fulfillment.*`; order-service and fulfillment-service REST | P2 |
+| Customer support agent | Answers "where is my order?" and starts returns; refunds above a set limit go to a person | order-service, fulfillment tracking, notification-service | P2 |
+| Shopper assistant | Helps shoppers find products in the storefront and adds them to the cart; never checks out | catalog-service GraphQL, cart REST | P3 |
+| Inventory agent | Flags low stock and slow sellers, and drafts reorder suggestions for an admin | inventory-service gRPC, `inventory.stock-changed` | P3 |
+| Catalog enrichment agent | Drafts product descriptions, attributes and SEO text for sellers | catalog-service GraphQL | P3 |
+
+**How agents fit the platform**
+
+- One new `agent-service` (Java, Spring Boot, the shared starter) hosts all agents. Its tools are the existing service APIs, called through APIM; agents get no direct database access.
+- Each agent has its own Keycloak service account with narrow scopes. The support agent can read orders but cannot write to payment-service.
+- Refunds, cancellations and stock changes are proposals. An admin approves them in admin-web before any service acts.
+- Agents consume Kafka topics and publish `agent.action-proposed` and `agent.action-taken`, which gives a full audit trail.
+- A strong model (for example Claude Sonnet 5.5) handles diagnosis and support; a cheaper one (Claude Haiku 5.5) classifies and routes.
+- Every agent has a kill switch (a feature flag) and must pass a replay set of past incidents before each release.
+
 ## Security: OAuth2 and OIDC
 
 Every call carries a token issued by one identity provider, and every service validates it. Microsoft Entra External ID is the provider in Azure; Keycloak plays that role locally and in CI.
@@ -211,7 +258,7 @@ Every call carries a token issued by one identity provider, and every service va
 - APIM runs `validate-jwt` at the edge. Each Spring service is still a resource server (`spring-boot-starter-oauth2-resource-server`) and checks scopes with `@PreAuthorize`. Defense in depth: the gateway is not the only check.
 - Customers can only read their own orders (`order.customerId == sub`), enforced in the service, not the UI.
 - Secrets live in Azure Key Vault and reach pods via the CSI driver. No secrets in Helm values or Git.
-- Card data never touches our services. The payment provider's hosted fields keep us at PCI DSS SAQ A.
+- Card data never touches our services. Klarna's hosted payment widget keeps us at PCI DSS SAQ A.
 - Kafka uses SASL/OAUTHBEARER or mTLS; RabbitMQ uses TLS with a user per service and per-vhost permissions.
 
 Keycloak is used only for local dev and CI. Keycloak 26.8.2 has an unpatched MFA-bypass flaw (CVE-2026-148842, disclosed 9 Dec 2026), so no environment may rely on Keycloak MFA until a fixed release ships.
@@ -223,13 +270,13 @@ Azure Integration Services handles the parts of the system that face the outside
 | Component | Role in the platform | Phase |
 | --- | --- | --- |
 | API Management | Single edge for SPAs and partners: JWT validation, rate limits, CORS, versioning (`/v1`), OpenAPI and GraphQL APIs imported, developer portal for partners | P1 (edge) / P3 (portal) |
-| Logic Apps (Standard) | Carrier workflows: create label, poll tracking, map carrier status to `fulfillment.shipped` / `delivered`. Later the ERP sync and invoice export | P1 (one carrier) / P2–P3 |
+| Logic Apps (Standard) | Carrier workflows: create label, poll tracking, map carrier status to `fulfillment.shipped` / `delivered`. Later the ERP sync and invoice export | P1 (PostNord) / P2–P3 |
 | Service Bus | Reliable B2B channel: partner order intake queue, ERP topic with sessions for ordered delivery per account | P3 |
 | Event Grid | Outbound webhooks to sellers on order events, with retry and dead-lettering; reacts to product image uploads in Blob Storage (thumbnails) | P2–P3 |
 
 **Bridging Kafka and Azure.** A small `integration-bridge` service consumes the Kafka topics partners care about and publishes them to Service Bus and Event Grid. It also turns inbound Service Bus messages into REST commands on order-service. This keeps Kafka internal and gives partners an Azure-native contract.
 
-**Carrier flow (MVP).** fulfillment-service puts a `label.request` message on RabbitMQ → a consumer calls the Logic App HTTP trigger through APIM → the Logic App calls the carrier sandbox and returns the label PDF URL and tracking number → fulfillment-service stores them and emits `fulfillment.shipped`.
+**Carrier flow (MVP).** fulfillment-service puts a `label.request` message on RabbitMQ → a consumer calls the Logic App HTTP trigger through APIM → the Logic App calls the PostNord sandbox and returns the label PDF URL and tracking number → fulfillment-service stores them and emits `fulfillment.shipped`.
 
 ## Kubernetes, delivery and observability
 
@@ -255,6 +302,7 @@ Everything runs on AKS, deployed by GitOps: Git is the source of truth and Argo 
 2. Images are scanned (Trivy), signed (cosign) and pushed to Azure Container Registry.
 3. The pipeline bumps the image tag in the GitOps repo; Argo CD syncs dev automatically and staging and prod after approval.
 4. P2 adds canary releases with Argo Rollouts, using error rate and p95 latency as gates.
+5. A nightly test agent runs at 02:00 Stockholm time from the MVP onward. A scheduled GitHub Actions workflow runs every test suite on `main` (unit, integration, contract, e2e); an AI agent then reads the results and writes `docs/test-reports/testreport-YYMMDD.md` for that night's date, for example `testreport-261211.md` on 11 Dec 2026. The report lists pass and fail counts per service, each failed test with its likely cause, flaky tests, and coverage against the 70% target. The agent commits the report and opens a GitHub issue when anything fails.
 
 **Frontend build.** The Nuxt storefront runs as a Node (Nitro) server in its own deployment, scaled by HPA, with stale-while-revalidate route caching for catalog pages. The admin app is built with Vite and served as static files from an NGINX container. API base URLs are injected at runtime, so one image runs in every environment.
 
@@ -264,6 +312,73 @@ Everything runs on AKS, deployed by GitOps: Git is the source of truth and Argo 
 - Metrics in Prometheus and Grafana; logs as JSON to Azure Monitor / Log Analytics.
 - Business dashboards: orders per minute, saga step latency, stuck orders, DLQ depth, consumer lag.
 - Alerts: checkout error rate above 2% for 5 minutes, DLQ depth above 0, consumer lag above 1,000 messages.
+
+## Repository structure
+
+All code lives in one monorepo, but each service builds, tests and deploys on its own. Java services are Maven modules; the two frontends are a pnpm workspace.
+
+```text
+ecommerce-platform/
+├── services/                      # Java 25, Spring Boot 4.2, one Maven module each
+│   ├── catalog-service/
+│   │   ├── src/main/java/.../catalog/
+│   │   │   ├── api/               # GraphQL resolvers, REST controllers
+│   │   │   ├── domain/            # entities and business rules
+│   │   │   ├── messaging/         # Kafka and RabbitMQ producers, consumers, outbox
+│   │   │   └── persistence/       # repositories
+│   │   ├── src/main/resources/    # application.yml, db/migration (Flyway)
+│   │   ├── src/test/
+│   │   └── Dockerfile
+│   ├── order-service/             # same layout as catalog-service
+│   ├── inventory-service/
+│   ├── payment-service/
+│   ├── fulfillment-service/
+│   ├── notification-service/
+│   ├── integration-service/       # Kafka to Service Bus bridge, label.request consumer
+│   └── agent-service/             # P2: AI agents
+├── libs/
+│   ├── platform-starter/          # shared Spring Boot starter: security, tracing, outbox
+│   └── contracts/
+│       ├── proto/                 # gRPC (inventory)
+│       ├── graphql/               # catalog schema
+│       ├── openapi/               # REST specs
+│       └── events/                # Kafka and RabbitMQ message schemas
+├── frontend/                      # pnpm workspace, TypeScript 7
+│   ├── storefront-web/            # Nuxt 4 (SSR)
+│   ├── admin-web/                 # Vue SPA (Vite)
+│   └── packages/
+│       ├── ui/                    # shared Vue components
+│       └── api-client/            # TypeScript client generated from libs/contracts
+├── integration/
+│   ├── logic-apps/                # Logic Apps Standard workflows (carrier flow)
+│   └── apim/                      # APIM APIs, policies, products
+├── deploy/
+│   ├── helm/
+│   │   ├── base-chart/            # one shared chart for every service
+│   │   └── values/                # dev, staging, prod values per service
+│   ├── argocd/                    # Argo CD applications
+│   └── operators/                 # Strimzi, RabbitMQ Cluster Operator, KEDA
+├── infra/                         # Azure infrastructure as code: AKS, APIM, Key Vault, PostgreSQL
+├── local/
+│   └── keycloak/                  # realm export for local sign-in
+├── tests/
+│   ├── contract/                  # API and event contract tests
+│   └── e2e/                       # MVP path: order to "Shipped"
+├── docs/
+│   ├── adr/                       # architecture decision records
+│   └── test-reports/              # nightly testreport-YYMMDD.md files
+├── .github/workflows/             # CI per service and frontend, plus nightly-tests.yml
+├── README.md                      # project overview, local setup, how to run tests
+├── docker-compose.yml             # full stack locally
+├── pom.xml                        # Maven parent POM
+└── pnpm-workspace.yaml
+```
+
+- Services share only `platform-starter` and `contracts`. No service imports another service's code.
+- `libs/contracts` is the single source for APIs and events. It generates Java stubs for the services and the TypeScript client for the frontends; a breaking change fails the contract tests in CI.
+- Each service owns its database migrations in its own folder, matching one PostgreSQL database per service.
+- CI workflows use path filters, so a change to `order-service/` builds and deploys only that service.
+- `README.md` at the root is the entry point. It covers what the platform does, an architecture overview linking to this PRD, prerequisites (Java 25, Node, pnpm, Docker), `docker compose up` and Keycloak test users, how to run each test suite, where the nightly test reports live, and the folder map above. Each service folder has a short README with its API, events and environment variables.
 
 ## Non-functional requirements
 
@@ -281,14 +396,28 @@ Everything runs on AKS, deployed by GitOps: Git is the source of truth and Argo 
 | Accessibility | Storefront meets WCAG 2.1 AA | Same, plus admin app |
 | Browser support | Last 2 versions of Chrome, Edge, Firefox, Safari | Same |
 | Test coverage | 70% lines on service code; contract tests on every API and event | 80%, plus chaos tests |
+| AI agent response time | Not in MVP | Support reply p95 < 5 s |
+| AI agent cost | Not in MVP | Daily budget per agent with alerts; kill switch per agent |
 
 ## Roadmap, metrics and risks
 
 The platform ships in three phases over about 9 months. Each phase ends at a gate that has to pass before the next one starts.
 
-&#91;embedded content: roadmap · 3 phases, 3 gates\]
+```mermaid
+%% Three phases over 9 months, each closed by a gate.
+flowchart LR
+    p1["<b>P1 · MVP</b> (weeks 1–10)<br/>Walking skeleton, all 9 techs<br/>Catalog, cart, checkout<br/>Kafka saga, gRPC stock reserve<br/>RabbitMQ pick jobs and emails<br/>One carrier via Logic Apps<br/>APIM edge, OIDC, AKS + Helm"]
+    g1{{"Gate 1<br/>MVP acceptance criteria pass<br/>Decide on managed Kafka"}}
+    p2["<b>P2 · Scale and resilience</b> (months 3–6)<br/>Search and faceted filters<br/>Multi-warehouse stock routing<br/>Cancel, refunds, SMS<br/>More carriers, saga retry UI<br/>Canary releases (Argo Rollouts)<br/>Event Grid for image uploads"]
+    g2{{"Gate 2<br/>Two carriers live<br/>Refunds live"}}
+    p3["<b>P3 · Partners and marketplace</b> (months 6–9)<br/>Partner API + developer portal<br/>Seller webhooks via Event Grid<br/>B2B order intake (Service Bus)<br/>ERP sync of orders, invoices<br/>Returns and split shipments<br/>Multi-zone, 99.9% availability"]
+    g3{{"Gate 3<br/>P3 NFR targets met<br/>200 orders/s, p95 400 ms"}}
+    p1 --> g1 --> p2 --> g2 --> p3 --> g3
+```
 
 The MVP proves every technology end to end. P2 makes it robust, and P3 opens the platform to sellers and partners.
+
+P2 also adds the order exception and customer support agents; P3 adds the shopper, inventory and catalog enrichment agents (see AI agents).
 
 ### Success metrics
 
@@ -300,6 +429,8 @@ The MVP proves every technology end to end. P2 makes it robust, and P3 opens the
 | Time from paid to label created | < 10 min | < 2 min |
 | Orders stuck > 15 min | < 1% | < 0.1% |
 | New carrier or partner onboarded | n/a | < 2 weeks, no core code change |
+| Order exceptions resolved without a person | Not in MVP | 60% |
+| Support tickets handled by the agent | Not in MVP | 40% |
 
 ### Risks
 
@@ -311,12 +442,15 @@ The MVP proves every technology end to end. P2 makes it robust, and P3 opens the
 | Running Kafka and RabbitMQ on AKS is heavy ops | On-call load | Operators in the MVP; review moving to managed services at gate 1 |
 | Azure cost grows with APIM and Logic Apps | Budget overrun | APIM Developer/Basic v2 tier in non-prod; budget alerts per resource group |
 | Carrier sandbox differs from production | Label failures at launch | Contract tests against recorded responses; a feature flag per carrier |
+| Prompt injection through customer messages | Agent takes an unwanted action | Narrow Keycloak scopes per agent; refunds, cancellations and stock changes need admin approval |
+| Agent proposes a wrong fix | Wrong refund or cancelled order | Human approval; replay set of past incidents before each release; audit events |
+| Model API cost grows faster than orders | Budget overrun | Cheaper model for routing; daily budget and kill switch per agent |
 
-### Open questions
+### Decisions
 
-- Is this a learning/portfolio project or a real product with merchants? It decides the cloud budget and whether we use managed Kafka from day one.
-- Which payment provider (Stripe, Adyen, Klarna) and which carriers first (PostNord, DHL)?
-- Is the admin app one Vue app with role-based routes, or separate admin and warehouse apps?
+- This is a learning and portfolio project, not a product with real merchants. Cloud spend stays low: Kafka and RabbitMQ run on operators in AKS, and every external service runs in test or sandbox mode.
+- Klarna is the payment provider, with BankID for payments from Swedish banks. PostNord is the first carrier.
+- The admin app is one Vue app with role-based routes for admins and warehouse staff.
 
 ## Sources
 

@@ -27,9 +27,12 @@ The app reads `/config.json` at start-up, so one build runs in every environment
   "apiBaseUrl": "https://<apim>",
   "catalogGraphqlUrl": "https://<apim>/catalog/graphql",
   "oidcAuthority": "https://<issuer>",
-  "oidcClientId": "admin-web"
+  "oidcClientId": "admin-web",
+  "storefrontUrl": "https://<storefront>"
 }
 ```
+
+`storefrontUrl` is optional. Warehouse staff sign in on the storefront, which sends them on to `/warehouse` here; when they sign out, the identity provider sends them back to the storefront. Admins, and everyone when `storefrontUrl` is not set, return to this app. The identity provider must allow that address as a post-logout redirect for the `admin-web` client.
 
 `public/config.json` points at the local mock-api, including its built-in sign-in.
 

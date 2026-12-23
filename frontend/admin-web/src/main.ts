@@ -15,7 +15,7 @@ const start = async () => {
   app.use(createPinia());
 
   const auth = useAuthStore();
-  await auth.init(createUserManager(config));
+  await auth.init(createUserManager(config), { storefrontUrl: config.storefrontUrl });
   app.provide(API_KEY, createApi(config, createHttp(() => auth.accessToken())));
 
   app.use(createAppRouter());

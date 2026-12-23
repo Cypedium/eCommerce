@@ -25,6 +25,7 @@ export default defineNuxtConfig({
     oidcScope: "openid profile email offline_access", // NUXT_OIDC_SCOPE
     sessionPassword: "", // NUXT_SESSION_PASSWORD, at least 32 characters
     sessionCookieSecure: true, // NUXT_SESSION_COOKIE_SECURE=false only for plain-http localhost
+    adminWebUrl: "http://localhost:5174", // NUXT_ADMIN_WEB_URL: warehouse staff land on its pick queue after sign-in
     public: {
       siteUrl: "http://localhost:3000", // NUXT_PUBLIC_SITE_URL
     },

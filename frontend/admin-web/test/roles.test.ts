@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAccess, homeFor, rolesFromClaims, userFromClaims } from "../src/auth/roles";
+import { checkAccess, homeFor, postLogoutUrlFor, rolesFromClaims, userFromClaims } from "../src/auth/roles";
 
 const admin = { sub: "a", email: "a@test", name: "A", roles: ["admin" as const] };
 const warehouse = { sub: "w", email: "w@test", name: "W", roles: ["warehouse" as const] };
@@ -36,5 +36,23 @@ describe("role-based routes", () => {
     expect(rolesFromClaims({ roles: ["warehouse", "other"] })).toEqual(["warehouse"]);
     expect(rolesFromClaims({ realm_access: { roles: ["admin"] } })).toEqual(["admin"]);
     expect(userFromClaims({ sub: "x", email: "x@test", roles: ["admin"] }).name).toBe("x@test");
+  });
+});
+
+describe("postLogoutUrlFor", () => {
+  const user = (roles: string[]) => ({ sub: "s", email: "e", name: "n", roles }) as Parameters<typeof postLogoutUrlFor>[0];
+  const shop = "http://localhost:3000";
+
+  it("sends warehouse staff back to the storefront", () => {
+    expect(postLogoutUrlFor(user(["warehouse"]), shop)).toBe("http://localhost:3000/");
+  });
+
+  it.each([[["admin"]], [["admin", "warehouse"]], [["customer"]]])("keeps %j in admin-web", (roles) => {
+    expect(postLogoutUrlFor(user(roles), shop)).toBeUndefined();
+  });
+
+  it("keeps everyone in admin-web without a storefront URL or a user", () => {
+    expect(postLogoutUrlFor(user(["warehouse"]), undefined)).toBeUndefined();
+    expect(postLogoutUrlFor(null, shop)).toBeUndefined();
   });
 });

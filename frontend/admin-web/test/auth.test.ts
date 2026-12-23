@@ -102,6 +102,14 @@ describe("auth store", () => {
     expect(auth.user?.roles).toEqual(["admin"]);
   });
 
+  it("sends warehouse staff back to the storefront after sign-out", async () => {
+    const { manager, asManager } = fakeManager(oidcUser(["warehouse"]));
+    const auth = useAuthStore();
+    await auth.init(asManager, { storefrontUrl: "https://shop.test" });
+    await auth.signOut();
+    expect(manager.signoutRedirect).toHaveBeenCalledWith({ id_token_hint: "id-1", post_logout_redirect_uri: "https://shop.test/" });
+  });
+
   it("signs out at the identity provider with the ID token as hint", async () => {
     const { manager, asManager } = fakeManager(oidcUser(["admin"]));
     const auth = useAuthStore();
@@ -109,5 +117,12 @@ describe("auth store", () => {
     await auth.signOut();
     expect(manager.removeUser).toHaveBeenCalled();
     expect(manager.signoutRedirect).toHaveBeenCalledWith({ id_token_hint: "id-1" });
+  });
+});
+
+describe("config", () => {
+  it("reads the optional storefront URL without a trailing slash", () => {
+    expect(config.storefrontUrl).toBeUndefined();
+    expect(parseConfig({ ...config, storefrontUrl: "https://shop.test/" }).storefrontUrl).toBe("https://shop.test");
   });
 });

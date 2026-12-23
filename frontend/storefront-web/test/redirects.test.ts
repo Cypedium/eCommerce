@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSameOriginRequest, safeReturnTo } from "../server/lib/redirects";
+import { belongsInAdminWeb, isSameOriginRequest, postLoginRedirect, safeReturnTo } from "../server/lib/redirects";
 
 describe("safeReturnTo", () => {
   it("keeps same-site paths", () => {
@@ -26,5 +26,29 @@ describe("isSameOriginRequest", () => {
     expect(isSameOriginRequest("POST", "http://localhost:3000", site)).toBe(true);
     expect(isSameOriginRequest("POST", "https://evil.test", site)).toBe(false);
     expect(isSameOriginRequest("DELETE", undefined, site)).toBe(false);
+  });
+});
+
+describe("postLoginRedirect", () => {
+  const admin = "http://localhost:5174";
+
+  it("sends warehouse staff to the admin-web pick queue", () => {
+    expect(postLoginRedirect(["warehouse"], "/checkout", admin)).toBe("http://localhost:5174/warehouse");
+    expect(postLoginRedirect(["warehouse"], "/", `${admin}/`)).toBe("http://localhost:5174/warehouse");
+  });
+
+  it.each([[["customer"]], [["customer", "warehouse"]], [["admin"]], [[]]] as const)(
+    "keeps %j on the requested shop page",
+    (roles) => {
+      expect(postLoginRedirect(roles, "/orders", admin)).toBe("/orders");
+    },
+  );
+});
+
+describe("belongsInAdminWeb", () => {
+  it("is true only for warehouse staff who are not also customers", () => {
+    expect(belongsInAdminWeb(["warehouse"])).toBe(true);
+    expect(belongsInAdminWeb(["customer", "warehouse"])).toBe(false);
+    expect(belongsInAdminWeb(["admin"])).toBe(false);
   });
 });

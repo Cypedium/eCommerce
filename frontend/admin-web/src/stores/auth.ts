@@ -3,11 +3,12 @@ import type { User, UserManager } from "oidc-client-ts";
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
 import { returnToFrom, type SignInState } from "../auth/auth";
-import { userFromClaims } from "../auth/roles";
+import { postLogoutUrlFor, userFromClaims } from "../auth/roles";
 
 export const useAuthStore = defineStore("auth", () => {
   const manager = shallowRef<UserManager | null>(null);
   const oidcUser = shallowRef<User | null>(null);
+  let storefrontUrl: string | undefined;
 
   const user = computed<SessionUser | null>(() =>
     oidcUser.value && !oidcUser.value.expired ? userFromClaims(oidcUser.value.profile as Record<string, unknown>) : null,
@@ -18,8 +19,9 @@ export const useAuthStore = defineStore("auth", () => {
     return manager.value;
   };
 
-  const init = async (userManager: UserManager): Promise<void> => {
+  const init = async (userManager: UserManager, options: { storefrontUrl?: string } = {}): Promise<void> => {
     manager.value = userManager;
+    storefrontUrl = options.storefrontUrl;
     userManager.events.addUserLoaded((loaded) => {
       oidcUser.value = loaded;
     });
@@ -46,8 +48,11 @@ export const useAuthStore = defineStore("auth", () => {
     signOut: async () => {
       const userManager = requireManager();
       const idToken = oidcUser.value?.id_token;
+      const returnTo = postLogoutUrlFor(user.value, storefrontUrl); // before removeUser clears the user
       await userManager.removeUser();
-      await userManager.signoutRedirect({ id_token_hint: idToken });
+      await userManager.signoutRedirect(
+        returnTo ? { id_token_hint: idToken, post_logout_redirect_uri: returnTo } : { id_token_hint: idToken },
+      );
     },
   };
 });

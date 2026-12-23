@@ -52,7 +52,7 @@ Per-user parts of the layout (account menu, cart count) render only in the brows
 | `POST /api/checkout` | customer | `POST /v1/checkout` with `Idempotency-Key`, then `GET /v1/payments/{orderId}` until the payment page is ready (see below) |
 | `GET /api/orders`, `GET /api/orders/:id` | customer | `/v1/orders` (the service enforces ownership) |
 | `GET /auth/login?returnTo=` | none | Starts sign-in (`returnTo` must be a relative path) |
-| `GET /auth/callback` | none | Code exchange, ID token checks, new session key, guest-cart merge |
+| `GET /auth/callback` | none | Code exchange, ID token checks, new session key, guest-cart merge. Warehouse staff are sent on to admin-web's `/warehouse`, and the shop keeps no session for them |
 | `POST /auth/logout` | none | Ends the session and the identity provider session |
 
 **Payment page after checkout.** order-service places the order, and payment-service prepares the Klarna page once it has consumed `order.placed` (ADR 0005), so checkout's answer has no `nextAction`. The BFF then reads `GET /v1/payments/{orderId}` every 300 ms for up to 10 s and returns the page as `nextAction`, so the checkout page still gets one answer and redirects. 404 and `PENDING` mean "not yet". A payment that is already authorized, captured or failed ends the wait without a page, and the shopper goes to the order page. After 10 s the BFF answers 503 "the payment page is not ready yet"; the order is placed, and **Continue to payment** again sends the same `Idempotency-Key`, which returns the same order and waits again ([ADR 0010](../../docs/adr/0010-local-api-gateway.md)).
@@ -71,9 +71,10 @@ Request bodies are checked in the BFF with the parsers in `@shop/shared` (`valid
 | `NUXT_OIDC_ISSUER` | `http://localhost:4000/oidc` | Keycloak realm, Entra External ID tenant or the mock |
 | `NUXT_OIDC_CLIENT_ID` | `storefront-web` | |
 | `NUXT_OIDC_CLIENT_SECRET` | none | Secret. `.env` locally, Key Vault in Azure |
-| `NUXT_OIDC_SCOPE` | `openid profile email offline_access` | |
+| `NUXT_OIDC_SCOPE` | `openid profile email offline_access` | `offline_access` gets Entra to issue refresh tokens. With local Keycloak use `openid profile email`: there `offline_access` makes the sign-in an offline-only session, which ends single sign-on to admin-web and makes sign-out fail with `session_expired` |
 | `NUXT_SESSION_PASSWORD` | none | Secret, at least 32 characters. Seals the session cookie |
 | `NUXT_SESSION_COOKIE_SECURE` | `true` | Set `false` only for plain-http localhost |
+| `NUXT_ADMIN_WEB_URL` | `http://localhost:5174` | admin-web origin. Warehouse staff land on its `/warehouse` pick queue after signing in here |
 
 ## Commands
 

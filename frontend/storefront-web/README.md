@@ -71,7 +71,7 @@ Request bodies are checked in the BFF with the parsers in `@shop/shared` (`valid
 | `NUXT_OIDC_ISSUER` | `http://localhost:4000/oidc` | Keycloak realm, Entra External ID tenant or the mock |
 | `NUXT_OIDC_CLIENT_ID` | `storefront-web` | |
 | `NUXT_OIDC_CLIENT_SECRET` | none | Secret. `.env` locally, Key Vault in Azure |
-| `NUXT_OIDC_SCOPE` | `openid profile email offline_access` | |
+| `NUXT_OIDC_SCOPE` | `openid profile email offline_access` | `offline_access` gets Entra to issue refresh tokens. With local Keycloak use `openid profile email`: there `offline_access` makes the sign-in an offline-only session, which ends single sign-on to admin-web and makes sign-out fail with `session_expired` |
 | `NUXT_SESSION_PASSWORD` | none | Secret, at least 32 characters. Seals the session cookie |
 | `NUXT_SESSION_COOKIE_SECURE` | `true` | Set `false` only for plain-http localhost |
 | `NUXT_ADMIN_WEB_URL` | `http://localhost:5174` | admin-web origin. Warehouse staff land on its `/warehouse` pick queue after signing in here |

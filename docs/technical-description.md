@@ -2,7 +2,7 @@
 
 How Aurell Goods works inside: its components, how they talk to each other, how an order moves through the saga, and how the system stays correct when parts fail. It is written for engineers who build or review the system. For what the project is and its versions, see [fullstack-description.md](fullstack-description.md). For decisions and their reasons, see the [ADRs](adr/). For each service's API and settings, see its README.
 
-State as of 2026-12-17, phase P1 (MVP). Anything not built yet is marked **planned**.
+State as of 2026-12-23, phase P1 (MVP). Anything not built yet is marked **planned**.
 
 ## Contents
 
@@ -260,8 +260,8 @@ Roles become `ROLE_<role>`, and `scope`/`scp` become `SCOPE_<scope>`. Endpoints 
 
 | Client | Type | Flow | Tokens carry |
 | --- | --- | --- | --- |
-| `storefront-web` | Confidential | Authorization Code + PKCE on the Nuxt server (BFF). The browser gets only an HttpOnly session cookie. | Shopper's roles. The BFF's own `catalog.read` token for all catalog reads. |
-| `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only | `admin` or `warehouse` |
+| `storefront-web` | Confidential | Authorization Code + PKCE on the Nuxt server (BFF). The browser gets only an HttpOnly session cookie. A warehouse user is sent on to admin-web's `/warehouse` and gets no shop session. Against local Keycloak it signs in without `offline_access`, which would leave only an offline session and end single sign-on to admin-web. | Shopper's roles. The BFF's own `catalog.read` token for all catalog reads. |
+| `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only. Warehouse staff return to the storefront after signing out (`storefrontUrl`), so Keycloak allows both apps as post-logout targets. | `admin` or `warehouse` |
 | `order-service` | Confidential, service account only | Client credentials | `catalog.read`, `inventory.reserve` |
 | `fulfillment-service` | Confidential, service account only | Client credentials | `orders.read`, `catalog.read` |
 
@@ -344,6 +344,7 @@ Every bean backs off when a service defines its own. Not in the starter yet: the
 | Rendering | Catalog and product pages server-rendered with title, meta description and structured data. Targets: Lighthouse SEO ≥ 90 and WCAG 2.1 AA. | Client-side, role-based routes (admin pages, warehouse pick queue) |
 | API access | Only from the Nitro server (BFF). GraphQL is called with `fetch`, not Apollo ([ADR 0001](adr/0001-mvp-frontend.md)). | From the browser with the in-memory token |
 | Configuration | Runtime config (`NUXT_*` environment variables) | `/config.json` loaded at startup |
+| Sign-in hand-off | Warehouse staff who sign in here go on to admin-web's pick queue (`NUXT_ADMIN_WEB_URL`) | Warehouse staff go back to the storefront after signing out (`storefrontUrl`) |
 | State | Pinia | Pinia |
 | Catalog reads | BFF cache per pod: fresh 30 s, stale up to 5 min while one call reloads it, failures never cached. List pages load product summaries, not whole products ([ADR 0008](adr/0008-storefront-bff-performance-and-validation.md)). | Uncached, always current |
 | Request bodies | Parsed in the BFF with the shared rules before any service call; a broken rule gives `400` with a problem detail naming the field. The checkout form shows the same messages per field. | Checked by the services |
@@ -365,13 +366,13 @@ A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's rea
 
 | Module | Tests | Line coverage |
 | --- | --- | --- |
-| platform-starter | 51 | 92% |
+| platform-starter | 76 | 91% |
 | catalog-service | 36 | 93% |
 | inventory-service | 15 | 92% |
-| order-service | 18 | 93% |
+| order-service | 27 | 93% |
 | payment-service | 12 | 92% |
 | fulfillment-service | 12 | 94% |
-| Frontend (4 packages) | 249 | 76–99% |
+| Frontend (4 packages) | 281 | 76–99% |
 
 Commands: `./mvnw verify` (needs Docker), `./mvnw -T 1C verify` (services in parallel), `./mvnw verify -pl services/<name>`, `pnpm test`, `pnpm test:coverage`. Each module's integration tests share one set of containers from `libs/test-support`.
 

@@ -28,6 +28,13 @@ export const checkAccess = (required: readonly Role[] | undefined, user: Session
   return required.some((role) => user.roles.includes(role)) ? "allow" : "forbidden";
 };
 
+/**
+ * Where the identity provider sends the browser after sign-out. Warehouse staff sign in on the storefront, so they
+ * go back to it; everyone else (and everyone, when no storefront is configured) returns to admin-web.
+ */
+export const postLogoutUrlFor = (user: SessionUser | null, storefrontUrl: string | undefined): string | undefined =>
+  storefrontUrl && user?.roles.includes("warehouse") && !user.roles.includes("admin") ? `${storefrontUrl}/` : undefined;
+
 /** Where a user lands after sign-in: admins on the order dashboard, warehouse staff on the pick queue. */
 export const homeFor = (user: SessionUser | null): string => {
   if (user?.roles.includes("admin")) return "/orders";

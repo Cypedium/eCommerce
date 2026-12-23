@@ -223,6 +223,9 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [CLAUDE.md](../CLAUDE.md) | Stack, rules, security, testing, Git workflow |
 | [technical-description.md](technical-description.md) | How the system works inside: components, saga, reliability, security, data, testing |
 | [dataflow.md](dataflow.md) | An order's path through the services |
+| [kafka.md](kafka.md) | Every Kafka topic, producer and consumer in the code today |
+| [kafka-producing-and-consuming.md](kafka-producing-and-consuming.md) | How a producer and a consumer are written, with code (Swedish: [kafka-producera-och-konsumera.md](kafka-producera-och-konsumera.md)) |
+| [outbox-flow.md](outbox-flow.md) | How platform-starter's outbox and relay publish events, and the failure cases |
 | [storefront-sign-in.md](storefront-sign-in.md) | Storefront sign-in through the BFF |
 | [admin-sign-in.md](admin-sign-in.md) | Admin sign-in in the browser |
 | [ADR 0001](adr/0001-mvp-frontend.md) | Frontend structure and tooling decisions |

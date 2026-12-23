@@ -2,6 +2,8 @@
 
 Every Kafka producer and consumer in the services as the code stands today. Producers write through the transactional outbox (`outbox.publish(...)`), and consumers are `@KafkaListener` methods behind an idempotent-consumer check. Topic names come from each service's `application.yml`.
 
+See also: [Kafka: producing and consuming](kafka-producing-and-consuming.md) (how a producer and a consumer are written, with code; Swedish: [Kafka: producera och konsumera](kafka-producera-och-konsumera.md)) and [Outbox flow](outbox-flow.md) (the relay and its failure cases).
+
 ```mermaid
 flowchart LR
     %% Services

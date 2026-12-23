@@ -1,80 +1,94 @@
-# DATAFLOW
+# Data flow
 
-## Description
-1. Example Data Flow
-2. The user signs in through a Keycloak Realm.
-3. Keycloak issues a JWT token.
-4. The API Gateway validates the token.
-5. An order is stored in PostgreSQL.
-6. An `order.placed` event is published to Kafka.
-7. Multiple microservices consume the event.
-8. When payment-service publishes `payment.captured`, fulfillment-service creates a pick job in RabbitMQ (`fulfillment.pick`).
-9. Warehouse workers process the pick job.
-10. Frequently accessed data is cached in Redis.
-11. The result is exposed through REST / GraphQL
+How one order moves through the system as the code stands today, from sign-in to "Shipped". Every service has its own Postgres database and never reads another's. Kafka carries facts, RabbitMQ carries work. For every topic see [kafka.md](kafka.md); for how an event is published and consumed safely see [outbox-flow.md](outbox-flow.md).
+
+## Steps
+
+1. **Sign in.** The shopper signs in on the storefront. Its Nuxt server (the BFF) runs Authorization Code + PKCE against Keycloak locally (Entra External ID in Azure) and keeps the tokens server-side; the browser gets only an HttpOnly session cookie ([storefront-sign-in.md](storefront-sign-in.md)).
+2. **Browse.** The BFF reads products, prices and stock from catalog-service over GraphQL. Every call goes through the gateway (nginx locally, Azure API Management in the cloud), which routes it; each service checks the JWT itself.
+3. **Cart.** Cart calls go to order-service over REST. order-service keeps carts in Redis, the only service that uses it.
+4. **Checkout.** `POST /v1/checkout` (with an `Idempotency-Key`) makes order-service look up prices in catalog-service (GraphQL) and reserve stock in inventory-service over gRPC (`ReserveStock`). The order and the `order.placed` event are committed together in order-service's Postgres. inventory-service publishes `inventory.stock-reserved`, or `inventory.reservation-failed`, which cancels the order.
+5. **Payment page.** payment-service consumes `order.placed` and opens a Klarna test-mode payment page. The storefront polls `GET /v1/payments/{orderId}` and sends the shopper there.
+6. **Capture.** Klarna's callback tells payment-service the shopper approved. Once the payment is authorized and the stock is reserved, in either order, it captures and publishes `payment.captured`. A declined, cancelled or expired payment publishes `payment.failed` instead, and inventory-service releases the stock.
+7. **Pick job.** On `payment.captured`, order-service moves the order to `PAYMENT_CAPTURED`, inventory-service commits the reservation, and fulfillment-service queues a work item on the RabbitMQ queue `fulfillment.pick`. Consuming it, fulfillment-service reads the order's lines and address from order-service and the SKUs from catalog-service, then opens the pick job for the warehouse.
+8. **Pack.** Warehouse staff claim the job and mark it packed in admin-web (`/warehouse`), which calls fulfillment-service over REST. fulfillment-service publishes `fulfillment.packed`, and order-service moves the order to `PACKED`.
+9. **Label.** fulfillment-service consumes its own `fulfillment.packed` and sends a `label.request` on RabbitMQ. Locally the carrier simulator answers on `label.result` with a made-up PostNord-style tracking number; integration-service and the PostNord sandbox take its place later.
+10. **Shipped.** fulfillment-service stores the shipment and publishes `fulfillment.shipped`. order-service moves the order to `SHIPPED` with the tracking number, which the shopper's order page shows.
+
+Not built yet: notification-service (shipped email, RabbitMQ `notify.email`) and integration-service (the Kafka-to-Azure bridge and real label booking).
 
 ## Chart
+
 ```mermaid
 flowchart TB
-
-    %% Identity Layer
-    USER([User])
-    KC[Keycloak Realm<br/>OAuth2 / OIDC]
-    GW[API Gateway]
+    %% People and apps
+    SHOP([Shopper])
+    STAFF([Warehouse staff])
+    SF["storefront-web<br/>Nuxt BFF"]
+    AW["admin-web<br/>Vue SPA"]
+    KC["Keycloak<br/>OIDC (Entra in Azure)"]
+    GW["Gateway<br/>nginx (APIM in Azure)"]
 
     %% Services
-    OS[Order Service]
-    IS[Inventory Service]
-    PS[payment-service]
-    FS[fulfillment-service]
-    NS[Notification Service]
+    CAT[catalog-service]
+    ORD[order-service]
+    INV[inventory-service]
+    PAY[payment-service]
+    FUL[fulfillment-service]
+    KLARNA["Klarna<br/>test mode"]
+    SIM["Carrier simulator<br/>(local stand-in)"]
 
     %% Infrastructure
-    PG[(PostgreSQL)]
     REDIS[(Redis)]
     KAFKA[(Kafka KRaft)]
     RMQ[(RabbitMQ)]
-    WK[Warehouse workers]
 
-    %% Authentication
-    USER -->|Login| KC
-    KC -->|JWT Token| USER
+    %% Sign-in and calls
+    SHOP --> SF
+    STAFF --> AW
+    SF -->|sign in, code + PKCE| KC
+    AW -->|sign in, code + PKCE| KC
+    SF -->|REST / GraphQL + JWT| GW
+    AW -->|REST / GraphQL + JWT| GW
+    GW --> CAT & ORD & PAY & FUL
 
-    %% API Requests
-    USER -->|REST / GraphQL| GW
-    GW --> OS
+    %% Checkout
+    ORD -->|carts| REDIS
+    ORD -->|prices: GraphQL| CAT
+    ORD -->|ReserveStock: gRPC| INV
+    PAY <-->|payment page, capture| KLARNA
 
-    %% Storage
-    OS --> PG
+    %% Events
+    ORD -->|order.placed| KAFKA
+    INV -->|stock-reserved / reservation-failed / stock-changed| KAFKA
+    PAY -->|payment.captured / payment.failed| KAFKA
+    FUL -->|fulfillment.packed / fulfillment.shipped| KAFKA
+    KAFKA --> ORD & INV & PAY & FUL & CAT
 
-    %% Event Streaming
-    OS -->|order.placed| KAFKA
+    %% Pick job: order lines and address, then SKUs
+    FUL -->|order lines, address| ORD
+    FUL -->|SKUs| CAT
 
-    KAFKA --> IS
-    KAFKA -->|order.placed| PS
-    PS -->|payment.captured| KAFKA
-    KAFKA -->|payment.captured| FS
-    KAFKA --> NS
+    %% Work queues
+    FUL <-->|fulfillment.pick| RMQ
+    FUL -->|label.request| RMQ
+    RMQ -->|label.request| SIM
+    SIM -->|label.result| RMQ
+    RMQ -->|label.result| FUL
 
-    %% Queue Processing
-    FS -->|pick job: fulfillment.pick| RMQ
-    RMQ --> WK
-
-    %% Caching
-    IS <--> REDIS
-    PS <--> REDIS
-    NS <--> REDIS
-
-    %% Styles
-    classDef identity fill:#E8F5E9,stroke:#2E7D32,color:#000;
-    classDef gateway fill:#FFF8E1,stroke:#FF8F00,color:#000;
+    classDef app fill:#E8F5E9,stroke:#2E7D32,color:#000;
+    classDef edge fill:#FFF8E1,stroke:#FF8F00,color:#000;
     classDef service fill:#E3F2FD,stroke:#1565C0,color:#000;
     classDef data fill:#F3E5F5,stroke:#7B1FA2,color:#000;
     classDef messaging fill:#FFF3E0,stroke:#EF6C00,color:#000;
+    classDef external fill:#ECEFF1,stroke:#455A64,color:#000;
 
-    class KC identity;
-    class GW gateway;
-    class OS,IS,PS,FS,NS service;
-    class PG,REDIS data;
+    class SF,AW app;
+    class KC,GW edge;
+    class CAT,ORD,INV,PAY,FUL service;
+    class REDIS data;
     class KAFKA,RMQ messaging;
+    class KLARNA,SIM external;
 ```
+
+Each service also has its own Postgres database (not drawn), which holds its data, its outbox and its processed event IDs.

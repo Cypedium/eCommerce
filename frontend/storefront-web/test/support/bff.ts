@@ -14,6 +14,7 @@ import * as sessionUtils from "../../server/utils/session";
 export const SITE = "http://shop.test";
 export const ISSUER = "http://idp.test";
 export const API = "http://apim.test";
+export const ADMIN_WEB = "http://admin.test";
 
 export const runtimeConfig = {
   apiBaseUrl: API,
@@ -24,6 +25,7 @@ export const runtimeConfig = {
   oidcScope: "openid profile email offline_access",
   sessionPassword: "a-test-session-password-of-at-least-32-chars",
   sessionCookieSecure: false,
+  adminWebUrl: ADMIN_WEB,
   public: { siteUrl: SITE },
 };
 
@@ -50,6 +52,7 @@ export interface FakeUser {
 }
 export const ANNA: FakeUser = { sub: "cust-anna", email: "anna@example.test", name: "Anna", roles: ["customer"] };
 export const ADA: FakeUser = { sub: "staff-admin", email: "admin@example.test", name: "Ada", roles: ["admin"] };
+export const WILMA: FakeUser = { sub: "staff-warehouse", email: "warehouse@example.test", name: "Wilma", roles: ["warehouse"] };
 
 const toJwt = (claims: Record<string, unknown>) =>
   `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;

@@ -2,6 +2,7 @@ import type { Cart, Product, ProductSummary, SessionUser } from "@shop/shared";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ADA,
+  ADMIN_WEB,
   ANNA,
   API,
   awaitingShopper,
@@ -15,6 +16,7 @@ import {
   sessionRecords,
   SITE,
   upstream,
+  WILMA,
 } from "./support/bff";
 
 type Handler = Awaited<ReturnType<typeof createBff>>;
@@ -61,6 +63,16 @@ describe("BFF sign-in", () => {
     expect(callback.status).toBe(302);
     expect(callback.headers.get("location")).toBe("/checkout");
     expect(await session()).toEqual({ sub: ANNA.sub, email: ANNA.email, name: ANNA.name, roles: ["customer"] });
+  });
+
+  it("sends warehouse staff to the pick queue in admin-web after sign-in", async () => {
+    const callback = await browser.signIn(WILMA, "/checkout");
+    expect(callback.headers.get("location")).toBe(`${ADMIN_WEB}/warehouse`);
+  });
+
+  it("keeps admins in the shop after sign-in", async () => {
+    const callback = await browser.signIn(ADA, "/orders");
+    expect(callback.headers.get("location")).toBe("/orders");
   });
 
   it("never redirects off-site after sign-in", async () => {

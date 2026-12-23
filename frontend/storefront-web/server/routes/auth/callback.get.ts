@@ -1,6 +1,7 @@
 import { createError, defineEventHandler, getQuery, sendRedirect } from "h3";
 import { createBackend } from "../../lib/backend";
 import { decodeJwtClaims, exchangeCode, fetchDiscovery, userFromClaims, validateIdTokenClaims } from "../../lib/oidc";
+import { postLoginRedirect } from "../../lib/redirects";
 
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -32,8 +33,8 @@ export default defineEventHandler(async (event) => {
   const guestCart = session.record.guestCart;
   await rotateSession(event, { user, tokens, guestCart: [] });
 
+  const runtime = useRuntimeConfig(event);
   if (user.roles.includes("customer") && guestCart.length > 0) {
-    const runtime = useRuntimeConfig(event);
     const backend = createBackend(
       { apiBaseUrl: runtime.apiBaseUrl, catalogGraphqlUrl: runtime.catalogGraphqlUrl },
       tokens.accessToken,
@@ -42,5 +43,5 @@ export default defineEventHandler(async (event) => {
     await Promise.allSettled(guestCart.map((line) => backend.addCartItem(line.productId, line.quantity)));
   }
 
-  return sendRedirect(event, login.returnTo, 302);
+  return sendRedirect(event, postLoginRedirect(user.roles, login.returnTo, runtime.adminWebUrl), 302);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSameOriginRequest, postLoginRedirect, safeReturnTo } from "../server/lib/redirects";
+import { belongsInAdminWeb, isSameOriginRequest, postLoginRedirect, safeReturnTo } from "../server/lib/redirects";
 
 describe("safeReturnTo", () => {
   it("keeps same-site paths", () => {
@@ -43,4 +43,12 @@ describe("postLoginRedirect", () => {
       expect(postLoginRedirect(roles, "/orders", admin)).toBe("/orders");
     },
   );
+});
+
+describe("belongsInAdminWeb", () => {
+  it("is true only for warehouse staff who are not also customers", () => {
+    expect(belongsInAdminWeb(["warehouse"])).toBe(true);
+    expect(belongsInAdminWeb(["customer", "warehouse"])).toBe(false);
+    expect(belongsInAdminWeb(["admin"])).toBe(false);
+  });
 });

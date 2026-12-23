@@ -68,6 +68,8 @@ describe("BFF sign-in", () => {
   it("sends warehouse staff to the pick queue in admin-web after sign-in", async () => {
     const callback = await browser.signIn(WILMA, "/checkout");
     expect(callback.headers.get("location")).toBe(`${ADMIN_WEB}/warehouse`);
+    // The shop keeps no session for them: after signing out in admin-web, the shop is signed out too.
+    expect(await session()).toBeNull();
   });
 
   it("keeps admins in the shop after sign-in", async () => {

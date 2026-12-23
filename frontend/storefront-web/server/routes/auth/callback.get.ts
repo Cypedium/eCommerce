@@ -1,7 +1,7 @@
 import { createError, defineEventHandler, getQuery, sendRedirect } from "h3";
 import { createBackend } from "../../lib/backend";
 import { decodeJwtClaims, exchangeCode, fetchDiscovery, userFromClaims, validateIdTokenClaims } from "../../lib/oidc";
-import { postLoginRedirect } from "../../lib/redirects";
+import { belongsInAdminWeb, postLoginRedirect } from "../../lib/redirects";
 
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -31,9 +31,14 @@ export default defineEventHandler(async (event) => {
 
   // New session ID after sign-in, against session fixation. The guest cart moves into the shopper's cart.
   const guestCart = session.record.guestCart;
+  const runtime = useRuntimeConfig(event);
+  if (belongsInAdminWeb(user.roles)) {
+    // Handed on to admin-web. The shop keeps no tokens for them, so signing out there leaves the shop signed out too.
+    await rotateSession(event, { guestCart });
+    return sendRedirect(event, postLoginRedirect(user.roles, login.returnTo, runtime.adminWebUrl), 302);
+  }
   await rotateSession(event, { user, tokens, guestCart: [] });
 
-  const runtime = useRuntimeConfig(event);
   if (user.roles.includes("customer") && guestCart.length > 0) {
     const backend = createBackend(
       { apiBaseUrl: runtime.apiBaseUrl, catalogGraphqlUrl: runtime.catalogGraphqlUrl },

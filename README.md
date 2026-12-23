@@ -135,7 +135,7 @@ Keycloak realm `shop`:
 
 To sign in to the frontends with Keycloak while the mock API still stands in for the services:
 
-1. **Storefront:** in `frontend/storefront-web/.env`, set `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop`. Set `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`.
+1. **Storefront:** in `frontend/storefront-web/.env`, set `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop` and `NUXT_OIDC_SCOPE=openid profile email` (with Keycloak, `offline_access` breaks single sign-on to the admin app and sign-out). Set `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`.
 2. **Admin:** copy `frontend/admin-web/config.local.example.json` to `frontend/admin-web/config.local.json`. The dev server serves it as `/config.json`. Sign in as `admin` or `warehouse`.
 3. **Mock API:** copy `frontend/mock-api/.env.example` to `frontend/mock-api/.env`. Its `MOCK_API_TRUSTED_ISSUER` makes the mock accept Keycloak's access tokens. The mock checks the RS256 signature against Keycloak's keys, the issuer, the `shop-api` audience and the expiry.
 4. Restart `pnpm dev:mock-api`, the storefront and the admin app.
@@ -148,11 +148,12 @@ With the Docker stack and all five services running, point both apps at the gate
    - `NUXT_API_BASE_URL=http://localhost:8000`
    - `NUXT_CATALOG_GRAPHQL_URL=http://localhost:8000/catalog/graphql`
    - `NUXT_OIDC_ISSUER=http://localhost:8080/realms/shop`
+   - `NUXT_OIDC_SCOPE=openid profile email`
    - `NUXT_OIDC_CLIENT_SECRET` to the `KC_STOREFRONT_CLIENT_SECRET` value from the root `.env`
 2. **Admin:** in `frontend/admin-web/config.local.json`, set `apiBaseUrl` to `http://localhost:8000` and `catalogGraphqlUrl` to `http://localhost:8000/catalog/graphql`, with Keycloak as `oidcAuthority` (see `config.local.example.json`).
 3. Restart the storefront and the admin app. The storefront must run on port 3000: Keycloak accepts its sign-in callback only there.
 
-Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
+Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The `warehouse` user can sign in on the storefront too: it sends them straight to the admin app's pick queue, and signing out there brings them back to the storefront. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
 
 A service that is not running gives `503 Service Unavailable` from the gateway.
 

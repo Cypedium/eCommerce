@@ -17,7 +17,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Mock API | ✅ Stands in for APIM, the services and sign-in, for frontend work without the Java services |
 | Local gateway | ✅ nginx on port 8000 stands in for APIM, so both apps run against the Java services |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
-| Sign-in | ✅ Both apps sign in with Keycloak locally |
+| Sign-in | ✅ Both apps sign in with Keycloak locally. Warehouse staff who sign in at the storefront go straight to the warehouse page in admin-web, and back to the storefront when they sign out. |
 | Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
 | catalog-service | ✅ GraphQL catalog on Postgres, cursor-paged product list, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |
@@ -25,7 +25,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | order-service | ✅ Redis carts priced from the catalog, idempotent checkout with gRPC stock reservation, `order.placed` via the outbox, order history, saga state from payment and fulfillment events, 15-min payment timeout |
 | payment-service | ✅ Klarna Hosted Payment Page in test mode, opened on `order.placed`; capture once both the approval and `inventory.stock-reserved` are in; status endpoint for the storefront; local payment simulator; 15-min deadline from the order |
 | fulfillment-service | ✅ Pick jobs from `payment.captured` (order and SKUs read from order-service and catalog-service), warehouse claim and pack API, label requests and results on RabbitMQ with retry and dead-letter queues, `fulfillment.shipped`; local carrier simulator until integration-service exists |
-| Other Java services | 🔜 Next: point the frontends at the Java services, then notification-service and integration-service. The storefront still has to poll the payment status after checkout. |
+| Other Java services | 🔜 Next: notification-service and integration-service. Both apps already run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -56,7 +56,7 @@ flowchart LR
     KAFKA[(Kafka<br/>events: facts)]
     RMQ[(RabbitMQ<br/>commands: work)]
     PG[(PostgreSQL<br/>one DB per service)]
-    REDIS[(Redis<br/>carts, cache)]
+    REDIS[(Redis<br/>carts)]
     AZ[Service Bus, Event Grid,<br/>Logic Apps, PostNord sandbox]
 
     SHOP --> SF
@@ -78,7 +78,6 @@ flowchart LR
     INT --> AZ
     SVC --- PG
     ORD --- REDIS
-    CAT --- REDIS
 ```
 
 - **REST** for carts, checkout, orders, admin and webhooks. **GraphQL** for catalog reads. **gRPC** only from order-service to inventory-service at checkout.
@@ -124,8 +123,6 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | Flyway | 12.11 (managed by Spring Boot) | Schema migrations; platform tables in their own `platform` schema ([ADR 0002](adr/0002-outbox-events-and-health-probes.md)) | ✅ |
 | JaCoCo | 0.8.16 | `./mvnw verify` fails below 70% line coverage per module | ✅ |
 
-"✅ build" means the parent `pom.xml` pins it, but no service uses it yet.
-
 ### Data, messaging and identity
 
 | Technology | Version (local) | Used for | Status |
@@ -137,8 +134,6 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | Keycloak | 26.8.3 | Sign-in locally and in CI | ✅ |
 | Entra External ID | — | Sign-in in Azure | 🔜 |
 | Strimzi | 1.2 | Kafka on Kubernetes | 🔜 |
-
-"✅ local" means the container runs and is set up, but no Java service uses it yet.
 
 ### Platform and operations
 
@@ -168,6 +163,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 CLAUDE.md, README.md       rules and getting started
 pom.xml, mvnw, .mvn/       Maven parent build for all Java modules
 libs/platform-starter/     shared Spring Boot starter: JWT security, RFC 7807 errors, outbox, idempotent consumers
+libs/test-support/         shared Testcontainers for integration tests (test scope)
 services/catalog-service/  products, categories, prices (GraphQL)
 services/inventory-service/ stock and reservations (gRPC, admin REST)
 services/order-service/     carts, checkout, orders, saga state (REST)
@@ -213,11 +209,11 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 
 | Check | Command | Today |
 | --- | --- | --- |
-| Tests | `pnpm test` | 249 tests in 4 packages |
+| Tests | `pnpm test` | 281 tests in 4 packages |
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 76%, shared 99% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 51 tests, 92% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 18 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 76 tests, 91% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 27 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
 
 ## Documents
 

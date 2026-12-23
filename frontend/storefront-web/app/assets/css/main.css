@@ -723,8 +723,10 @@ h1 {
   font-weight: 600;
 }
 
+/* The current status has been reached, so its dot is filled like the done steps; the ring marks it as the latest. */
 .step-current .step-dot {
-  border-color: var(--progress-text);
+  background: var(--brand);
+  border-color: var(--brand);
   box-shadow: 0 0 0 4px var(--progress-bg);
 }
 

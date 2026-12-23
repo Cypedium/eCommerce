@@ -24,7 +24,7 @@ describe("order status", () => {
 });
 
 describe("STEP_STATE_TEXT", () => {
-  it("tells screen readers which steps are done and which is in progress", () => {
-    expect(STEP_STATE_TEXT).toEqual({ done: "(done)", current: "(in progress)", upcoming: "" });
+  it("tells screen readers which steps are done and which is the current status", () => {
+    expect(STEP_STATE_TEXT).toEqual({ done: "(done)", current: "(current status)", upcoming: "" });
   });
 });

@@ -15,7 +15,7 @@ Unlike the storefront, admin-web has no server of its own. It is a Vue single-pa
 7. Every API call carries the access token. The API checks the signature, issuer, `shop-api` audience, expiry and role. A warehouse user calling an admin endpoint gets 403.
 8. Shortly before the access token expires, `oidc-client-ts` renews it with the refresh token.
 9. A page reload clears the in-memory tokens. The next protected page starts sign-in again, and Keycloak's own session cookie signs the user straight back in without the login form.
-10. **Sign out** drops the tokens and ends the Keycloak session.
+10. **Sign out** drops the tokens and ends the Keycloak session. Warehouse staff then return to the storefront (`storefrontUrl` in config.json), where they signed in; admins return to admin-web.
 
 ## Chart
 

@@ -69,7 +69,8 @@ public final class Containers {
 
     public static synchronized GenericContainer<?> redis() {
         if (redis == null) {
-            redis = new GenericContainer<>(REDIS_IMAGE).withExposedPorts(REDIS_PORT);
+            redis = new GenericContainer<>(REDIS_IMAGE);
+            redis.addExposedPort(REDIS_PORT);
         }
         return redis;
     }

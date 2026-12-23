@@ -1,0 +1,4 @@
+{
+  // Generated code (protoc/grpc-java stubs) is rewritten on every build; its warnings are not ours to fix.
+  "java.diagnostic.filter": ["**/target/generated-sources/**", "**/target/generated-test-sources/**"]
+}

@@ -1,14 +1,20 @@
 package se.aurellgoods.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -16,9 +22,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 
+import se.aurellgoods.payment.payment.PaymentProcessor;
 import se.aurellgoods.payment.saga.PaymentSweepJob;
+import se.aurellgoods.platform.messaging.Outbox;
 
 /**
  * The Klarna path end to end against {@link FakeKlarna}: session and payment page link, the status callback, the
@@ -54,6 +63,12 @@ class KlarnaPaymentIT extends PaymentITSupport {
 
     @Autowired
     PaymentSweepJob sweep;
+
+    @Autowired
+    PaymentProcessor processor;
+
+    @MockitoSpyBean
+    Outbox outbox;
 
     @AfterAll
     static void stopKlarna() {
@@ -273,6 +288,136 @@ class KlarnaPaymentIT extends PaymentITSupport {
 
         assertThat(jdbc.queryForObject("select count(*) from payment where order_id = ?", Integer.class, orderId)).isEqualTo(1);
         assertThat(status(wrongTotal)).isNull();
+    }
+
+    /** The pod dies after Klarna took the money, before the commit; the retry comes after the payment deadline. */
+    @Test
+    void aCrashAfterTheCaptureNeverExpiresAPaidOrder() {
+        UUID orderId = approvedWithStock();
+        doThrow(new IllegalStateException("pod died")).doCallRealMethod()
+                .when(outbox).publish(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> processor.advance(paymentId(orderId))).hasMessage("pod died");
+        assertThat(status(orderId)).as("the authorization is kept").isEqualTo("AUTHORIZED");
+        passDeadline(orderId);
+        sweep.sweep();
+
+        assertCapturedOnce(orderId);
+        assertThat(captures(orderId)).as("same idempotency key").hasSize(2)
+                .extracting(FakeKlarna.Call::idempotencyKey).containsOnly("capture-" + paymentId(orderId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 408, 429, 503})
+    void aCaptureThatMayWorkLaterIsRepeatedEvenAfterTheDeadline(int klarnaStatus) {
+        UUID orderId = approvedWithStock();
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(503, true)); // captured, but we never hear of it
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(klarnaStatus, false));
+
+        processor.advance(paymentId(orderId));
+        passDeadline(orderId);
+        processor.advance(paymentId(orderId));
+        assertThat(status(orderId)).isEqualTo("AUTHORIZED");
+        processor.advance(paymentId(orderId));
+
+        assertCapturedOnce(orderId);
+    }
+
+    @Test
+    void aRefusedCaptureCountsAsPaidIfKlarnaHasTheMoney() {
+        UUID orderId = approvedWithStock();
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(503, true));
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(403, false));
+
+        processor.advance(paymentId(orderId));
+        processor.advance(paymentId(orderId));
+
+        assertCapturedOnce(orderId);
+        assertThat(cancels(orderId)).isEmpty();
+    }
+
+    @Test
+    void aRefusedCaptureFailsAndIsCancelledIfKlarnaHasNoMoney() {
+        UUID orderId = approvedWithStock();
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(403, false));
+
+        processor.advance(paymentId(orderId));
+
+        assertThat(status(orderId)).isEqualTo("FAILED");
+        assertThat(outbox("payment.failed", orderId)).singleElement().satisfies(e -> assertThat(e).contains("ERROR"));
+        assertThat(outbox("payment.captured", orderId)).isEmpty();
+        assertThat(cancels(orderId)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {404, 503})
+    void aRefusedCaptureWaitsWhileKlarnaCannotSayIfItIsPaid(int orderReadStatus) {
+        UUID orderId = approvedWithStock();
+        KLARNA.captureAnswers.add(new FakeKlarna.CaptureAnswer(403, true));
+        KLARNA.orderReadStatus.set(orderReadStatus);
+        try {
+            processor.advance(paymentId(orderId));
+        } finally {
+            KLARNA.orderReadStatus.set(200);
+        }
+        assertThat(status(orderId)).isEqualTo("AUTHORIZED");
+        assertThat(outbox("payment.failed", orderId)).isEmpty();
+
+        processor.advance(paymentId(orderId));
+
+        assertCapturedOnce(orderId);
+    }
+
+    @Test
+    void wrongCredentialsDoNotFailOpenPayments() {
+        UUID orderId = UUID.randomUUID();
+        placeOrder(orderId, "anna-sub");
+        awaitStatus(orderId, "AWAITING_SHOPPER");
+        KLARNA.refuseAll.set(401);
+        try {
+            processor.advance(paymentId(orderId));
+        } finally {
+            KLARNA.refuseAll.set(0);
+        }
+
+        assertThat(status(orderId)).isEqualTo("AWAITING_SHOPPER");
+        assertThat(outbox("payment.failed", orderId)).isEmpty();
+    }
+
+    /** Stock reserved and the shopper's approval at Klarna, but payment-service has not noticed the approval yet. */
+    private UUID approvedWithStock() {
+        UUID orderId = UUID.randomUUID();
+        stockReserved(orderId);
+        await(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists (select 1 from reserved_order where order_id = ?)", Boolean.class, orderId)), "marker");
+        placeOrder(orderId, "anna-sub");
+        awaitStatus(orderId, "AWAITING_SHOPPER");
+        KLARNA.shopper(sessionId(orderId), "COMPLETED");
+        return orderId;
+    }
+
+    private void passDeadline(UUID orderId) {
+        jdbc.update("update payment set order_placed_at = now() - interval '16 minutes' where order_id = ?", orderId);
+    }
+
+    private void assertCapturedOnce(UUID orderId) {
+        assertThat(status(orderId)).isEqualTo("CAPTURED");
+        assertThat(outbox("payment.captured", orderId)).hasSize(1);
+        assertThat(outbox("payment.failed", orderId)).isEmpty();
+    }
+
+    private List<FakeKlarna.Call> captures(UUID orderId) {
+        return orderCalls(orderId, "/captures");
+    }
+
+    private List<FakeKlarna.Call> cancels(UUID orderId) {
+        return orderCalls(orderId, "/cancel");
+    }
+
+    private List<FakeKlarna.Call> orderCalls(UUID orderId, String action) {
+        String klarnaOrder = jdbc.queryForObject("select provider_order_id from payment where order_id = ?",
+                String.class, orderId);
+        return KLARNA.calls("POST", "/ordermanagement/v1/orders/" + klarnaOrder + action);
     }
 
     private org.springframework.http.ResponseEntity<String> callback(UUID orderId) {

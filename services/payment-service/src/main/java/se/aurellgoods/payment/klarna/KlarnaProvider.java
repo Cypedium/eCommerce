@@ -6,10 +6,13 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.HttpStatusCodeException;
@@ -32,6 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code GET /hpp/v1/sessions/{id}}: once COMPLETED it carries an authorization token</li>
  *   <li>{@code POST /payments/v1/authorizations/{token}/order}: the authorized Klarna order</li>
  *   <li>{@code POST /ordermanagement/v1/orders/{id}/captures} or {@code .../cancel}</li>
+ *   <li>{@code GET /ordermanagement/v1/orders/{id}}: only after a refused capture, to see if it was captured before</li>
  * </ol>
  * Basic auth with the merchant's API credentials. Prices include Swedish VAT, which Klarna needs per line.
  */
@@ -40,6 +44,10 @@ public class KlarnaProvider implements PaymentProvider {
 
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
     static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
+
+    /** 4xx answers that say nothing about the payment: wrong or rotated credentials, a slow request, the rate limit. */
+    private static final Set<Integer> RETRYABLE_REFUSALS = Set.of(HttpStatus.UNAUTHORIZED.value(),
+            HttpStatus.REQUEST_TIMEOUT.value(), HttpStatus.TOO_MANY_REQUESTS.value());
 
     private final RestClient klarna;
     private final PaymentProperties properties;
@@ -104,6 +112,13 @@ public class KlarnaProvider implements PaymentProvider {
     }
 
     @Override
+    public boolean isCaptured(String providerOrderId, long amount) {
+        JsonNode order = call(() -> klarna.get().uri("/ordermanagement/v1/orders/{id}", providerOrderId)
+                .retrieve().body(String.class));
+        return order.path("captured_amount").asLong(0) >= amount;
+    }
+
+    @Override
     public void cancel(String providerOrderId) {
         post("/ordermanagement/v1/orders/" + providerOrderId + "/cancel", Map.of(), null);
     }
@@ -148,6 +163,10 @@ public class KlarnaProvider implements PaymentProvider {
         });
     }
 
+    private static boolean isRetryable(HttpStatusCode status) {
+        return status.is5xxServerError() || RETRYABLE_REFUSALS.contains(status.value());
+    }
+
     private JsonNode call(java.util.function.Supplier<String> request) {
         try {
             String body = request.get();
@@ -155,7 +174,7 @@ public class KlarnaProvider implements PaymentProvider {
         } catch (HttpStatusCodeException e) {
             // Klarna's error body can echo order data; only the status is logged.
             log.warn("Klarna answered {}", e.getStatusCode().value());
-            throw new ProviderException("Klarna answered " + e.getStatusCode().value(), e.getStatusCode().is5xxServerError(), e);
+            throw new ProviderException("Klarna answered " + e.getStatusCode().value(), isRetryable(e.getStatusCode()), e);
         } catch (ResourceAccessException e) {
             log.warn("Klarna unreachable: {}", e.getClass().getSimpleName());
             throw new ProviderException("Klarna unreachable", true, e);

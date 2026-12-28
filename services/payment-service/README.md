@@ -23,9 +23,19 @@ Contract: [libs/contracts/openapi/payment-service.v1.yaml](../../libs/contracts/
 | `AWAITING_SHOPPER` | The payment page is ready (`nextAction`). |
 | `AUTHORIZED` | The shopper approved and Klarna created an order. Waiting for `inventory.stock-reserved`. |
 | `CAPTURED` | Money captured; `payment.captured` published. |
-| `FAILED` | `failureReason`: `DECLINED`, `CANCELLED` (by the shopper), `EXPIRED` (not paid within 15 minutes of the order), `REJECTED` (Klarna's fraud check) or `ERROR` (Klarna refused the request). `payment.failed` is published. |
+| `FAILED` | `failureReason`: `DECLINED`, `CANCELLED` (by the shopper), `EXPIRED` (not paid within 15 minutes of the order), `REJECTED` (Klarna's fraud check) or `ERROR` (Klarna refused the request; see [Klarna errors](#klarna-errors)). `payment.failed` is published. |
 
-Capture needs both the authorization and the stock reservation, in either order. An authorized payment never expires.
+Capture needs both the authorization and the stock reservation, in either order. An authorized payment never expires. The authorization is committed before the capture starts, so a crash during capture leads to a repeated capture with the same idempotency key, never to a charged order that fails.
+
+### Klarna errors
+
+| Klarna answers | payment-service |
+| --- | --- |
+| 5xx, timeout, 401, 408, 429 | Tries again on the next sweep. A payment that is not authorized yet still expires after 15 minutes. |
+| Other 4xx, before capture | Fails the payment as `ERROR`. |
+| Other 4xx, on capture | Reads the Klarna order. Already captured: `CAPTURED`. Not captured: cancels it and fails as `ERROR`. No answer: stays `AUTHORIZED` and tries again. |
+
+With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged on every attempt.
 
 ## Events
 
@@ -53,7 +63,7 @@ The Klarna adapter uses:
 
 - the Payments API (`/payments/v1/sessions`, `/authorizations/{token}/order`)
 - the Hosted Payment Page (`/hpp/v1/sessions`)
-- Order Management (`/captures` with `Klarna-Idempotency-Key`, `/cancel`)
+- Order Management (`/captures` with `Klarna-Idempotency-Key`, `/cancel`, and reading the order after a refused capture)
 
 Order lines carry 25% Swedish VAT. Our order number and order ID go into `merchant_reference1` and `merchant_reference2`. Only Klarna's status code is logged, never a request or response body.
 
@@ -109,6 +119,7 @@ To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARN
   - the sweep without a callback
   - the callback secret
   - decline, cancel, fraud rejection, outages and refusals
+  - a crash after capture, captures with a lost answer, and refused captures
   - expiry from the order's `placedAt`, including late approvals and late `order.placed` events
   - duplicate and malformed events
   - 401 and 403

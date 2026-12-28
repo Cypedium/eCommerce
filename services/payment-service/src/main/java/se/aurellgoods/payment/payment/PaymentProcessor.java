@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import se.aurellgoods.payment.PaymentProperties;
@@ -21,6 +21,8 @@ import se.aurellgoods.payment.provider.ProviderException;
  * simulator page, the sweep job) calls {@link #advance}, which locks the payment and takes it as far as it can go:
  * <pre>PENDING → AWAITING_SHOPPER → AUTHORIZED → CAPTURED, or FAILED</pre>
  * Provider calls happen under the row lock, so two pods never capture twice; state and event commit together.
+ * The authorization commits before the capture starts: whatever happens to the capture, the payment stays AUTHORIZED,
+ * which never expires, and the capture is repeated with the same idempotency key.
  * A provider that is unavailable leaves the payment where it is, and the sweep job tries again.
  */
 @Slf4j
@@ -35,23 +37,29 @@ public class PaymentProcessor {
     private final PaymentEvents events;
     private final PaymentProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transaction;
 
-    /** Does nothing if the payment is unknown, final, or locked by another pod right now. */
-    @Transactional
+    /**
+     * Does nothing if the payment is unknown, final, or locked by another pod right now. Call it outside a transaction:
+     * the authorization and the capture each need their own commit.
+     */
     public void advance(UUID paymentId) {
-        payments.lockById(paymentId).ifPresent(this::advance);
+        boolean authorized = Boolean.TRUE.equals(transaction.execute(status ->
+                payments.lockById(paymentId).map(this::advanceToAuthorized).orElse(false)));
+        if (authorized) {
+            transaction.executeWithoutResult(status ->
+                    payments.lockById(paymentId).ifPresent(this::captureWhenStockIsReserved));
+        }
     }
 
-    private void advance(Payment payment) {
+    /** True if the payment is authorized, now or since before. */
+    private boolean advanceToAuthorized(Payment payment) {
         try {
             if (payment.getStatus() == PaymentStatus.PENDING) {
                 createSession(payment);
             }
             if (payment.getStatus() == PaymentStatus.AWAITING_SHOPPER) {
                 checkShopper(payment);
-            }
-            if (payment.getStatus() == PaymentStatus.AUTHORIZED && payments.isStockReserved(payment.getOrderId())) {
-                capture(payment);
             }
         } catch (ProviderException e) {
             if (e.isRetryable()) {
@@ -62,6 +70,7 @@ public class PaymentProcessor {
                 fail(payment, FailureReason.ERROR);
             }
         }
+        return payment.getStatus() == PaymentStatus.AUTHORIZED;
     }
 
     private void createSession(Payment payment) {
@@ -93,8 +102,45 @@ public class PaymentProcessor {
         }
     }
 
-    private void capture(Payment payment) {
-        provider.capture(payment.getProviderOrderId(), payment.getAmount(), "capture-" + payment.getId());
+    private void captureWhenStockIsReserved(Payment payment) {
+        if (payment.getStatus() != PaymentStatus.AUTHORIZED || !payments.isStockReserved(payment.getOrderId())) {
+            return;
+        }
+        try {
+            provider.capture(payment.getProviderOrderId(), payment.getAmount(), "capture-" + payment.getId());
+        } catch (ProviderException e) {
+            if (e.isRetryable()) {
+                log.info("Payment {} waits for the provider ({})", payment.getId(), e.getMessage());
+                return;
+            }
+            log.error("Capture of payment {} refused by the provider: {}", payment.getId(), e.getMessage());
+            if (!settleRefusedCapture(payment)) {
+                return;
+            }
+        }
+        captured(payment);
+    }
+
+    /**
+     * A refusal does not prove the money was not taken: an earlier attempt may have gone through without its answer
+     * reaching us. True if the provider has captured the payment. If not, the payment fails; if the provider cannot
+     * say, it stays AUTHORIZED and the sweep job tries again.
+     */
+    private boolean settleRefusedCapture(Payment payment) {
+        boolean captured;
+        try {
+            captured = provider.isCaptured(payment.getProviderOrderId(), payment.getAmount());
+        } catch (ProviderException e) {
+            log.error("Payment {} may or may not be captured, the provider did not say: {}", payment.getId(), e.getMessage());
+            return false;
+        }
+        if (!captured) {
+            fail(payment, FailureReason.ERROR);
+        }
+        return captured;
+    }
+
+    private void captured(Payment payment) {
         payment.capture(now());
         events.captured(payment);
         log.info("Payment {} captured for order {}", payment.getId(), payment.getOrderId());

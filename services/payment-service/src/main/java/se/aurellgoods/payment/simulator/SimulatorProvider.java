@@ -55,6 +55,11 @@ public class SimulatorProvider implements PaymentProvider {
     }
 
     @Override
+    public boolean isCaptured(String providerOrderId, long amount) {
+        return false; // Never asked: the simulator refuses no capture.
+    }
+
+    @Override
     public void cancel(String providerOrderId) {
         // Nothing to give back: test mode.
     }

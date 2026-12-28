@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Klarna Payments, Hosted Payment Page and Order Management as their API documentation describes them, just enough for
- * payment-service: sessions, session status, authorization, capture and cancel. Answers only the right Basic auth.
+ * payment-service: sessions, session status, authorization, capture, order status and cancel. Answers only the right Basic auth.
  */
 final class FakeKlarna {
 
@@ -33,11 +35,21 @@ final class FakeKlarna {
         }
     }
 
+    /** How the next capture goes: the status Klarna answers, and whether it took the money anyway. */
+    record CaptureAnswer(int status, boolean moneyTaken) {
+    }
+
     final List<Call> calls = new CopyOnWriteArrayList<>();
     final Map<String, String> hppStatus = new ConcurrentHashMap<>();
     final Map<String, String> statusCallbacks = new ConcurrentHashMap<>();
     final AtomicBoolean down = new AtomicBoolean();
     final AtomicBoolean rejectNext = new AtomicBoolean();
+    /** Status for the next requests, before anything is done; 0 answers normally. */
+    final AtomicInteger refuseAll = new AtomicInteger();
+    final AtomicInteger orderReadStatus = new AtomicInteger(200);
+    final Queue<CaptureAnswer> captureAnswers = new ConcurrentLinkedQueue<>();
+    private final Map<String, String> ordersByAuthorization = new ConcurrentHashMap<>();
+    private final Map<String, Long> capturedAmounts = new ConcurrentHashMap<>();
     volatile String fraudStatus = "ACCEPTED";
     private final AtomicInteger counter = new AtomicInteger();
     private final HttpServer http;
@@ -79,6 +91,10 @@ final class FakeKlarna {
             respond(exchange, 503, "");
             return;
         }
+        if (refuseAll.get() != 0) {
+            respond(exchange, refuseAll.get(), "");
+            return;
+        }
         if (rejectNext.getAndSet(false)) {
             respond(exchange, 400, "{\"error_code\":\"BAD_VALUE\"}");
             return;
@@ -98,9 +114,16 @@ final class FakeKlarna {
             String token = status.equals("COMPLETED") ? ",\"authorization_token\":\"auth-" + sessionId + "\"" : "";
             respond(exchange, 200, "{\"session_id\":\"" + sessionId + "\",\"status\":\"" + status + "\"" + token + "}");
         } else if (method.equals("POST") && path.startsWith("/payments/v1/authorizations/")) {
-            respond(exchange, 200, "{\"order_id\":\"kl-order-" + n + "\",\"fraud_status\":\"" + fraudStatus + "\"}");
+            String orderId = ordersByAuthorization.computeIfAbsent(path, p -> "kl-order-" + n); // one order per token
+            respond(exchange, 200, "{\"order_id\":\"" + orderId + "\",\"fraud_status\":\"" + fraudStatus + "\"}");
         } else if (method.equals("POST") && path.endsWith("/captures")) {
-            respond(exchange, 201, "");
+            CaptureAnswer answer = captureAnswers.isEmpty() ? new CaptureAnswer(201, true) : captureAnswers.remove();
+            if (answer.moneyTaken()) {
+                capturedAmounts.put(path.replace("/captures", ""), JSON.readTree(body).path("captured_amount").asLong());
+            }
+            respond(exchange, answer.status(), "");
+        } else if (method.equals("GET") && path.startsWith("/ordermanagement/v1/orders/")) {
+            respond(exchange, orderReadStatus.get(), "{\"captured_amount\":" + capturedAmounts.getOrDefault(path, 0L) + "}");
         } else if (method.equals("POST") && path.endsWith("/cancel")) {
             respond(exchange, 204, "");
         } else {

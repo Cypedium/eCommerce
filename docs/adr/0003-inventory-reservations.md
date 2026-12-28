@@ -11,6 +11,9 @@ inventory-service is the first service on the checkout path (CLAUDE.md §6). It 
 
 1. **One reservation per order, all or nothing.** `ReserveStock` holds every line or none, so the saga never deals with partial stock.
 2. **Failed reservations are stored.** A retried `ReserveStock` with the same order ID returns the stored answer, success or failure, instead of checking stock again. Retries after a timeout are then safe, and `inventory.reservation-failed` is published once per order.
+   - Only a call with the same lines gets the stored answer (changed 2026-12-28; before, any reservation that had not failed was answered with `RESERVED`, even an expired one).
+   - While the reservation is active, a retry renews it for 15 minutes. The order is created after this answer, so the shopper gets the full time to pay.
+   - Other lines, or a reservation that was released, expired or committed, give `FAILED_PRECONDITION`.
 3. **`payment.captured` commits the reservation.** Units leave `on_hand` at capture, not at shipping. In the MVP, paid goods are sold goods; returns are out of scope.
 4. **Late captures sell available stock.** A payment captured after the reservation was released or expired takes the units if they are still free. If they are gone, the service logs an error for an admin and does not oversell. Refunds belong to payment-service in a later phase.
 5. **Expiry runs in every pod.** The job claims expired rows with `for update skip locked`, so pods share the work without leader election.
@@ -19,6 +22,6 @@ inventory-service is the first service on the checkout path (CLAUDE.md §6). It 
 
 ## Consequences
 
-- order-service must use a new order ID to retry a checkout with different contents.
+- order-service must use a new order ID to retry a checkout with different contents. inventory-service enforces it. The first reservation keeps its units until it expires, because a parallel request may still be creating its order.
 - Admins cannot set `on_hand` below the reserved units (409). They wait for the reservations to finish or expire.
 - The Keycloak realm needs an order-service client with the `inventory.reserve` scope. It comes with order-service.

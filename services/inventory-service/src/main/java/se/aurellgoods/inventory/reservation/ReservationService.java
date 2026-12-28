@@ -35,15 +35,20 @@ public class ReservationService {
     private final Clock clock;
 
     /**
-     * Reserves every line or none. Idempotent by order ID: the stock rows are locked before the existing
-     * reservation is looked up, so a concurrent retry of the same order waits and then sees the first result.
+     * Reserves every line or none. Idempotent by order ID. A retry locks the reservation first and the stock never,
+     * the same order as release, commit and expiry use. A concurrent first call waits for the stock rows instead, and
+     * then sees the other call's result.
      */
     @Transactional
     public ReserveOutcome reserve(String orderId, SortedMap<String, Integer> lines) {
+        Optional<Reservation> earlier = reservations.lockByOrderId(orderId);
+        if (earlier.isPresent()) {
+            return repeat(earlier.get(), lines);
+        }
         Map<String, Stock> locked = stock.lock(lines);
-        Optional<Reservation> existing = reservations.findByOrderId(orderId);
-        if (existing.isPresent()) {
-            return ReserveOutcome.of(existing.get());
+        Optional<Reservation> concurrent = reservations.findByOrderId(orderId);
+        if (concurrent.isPresent()) {
+            return ReserveOutcome.of(concurrent.get(), lines);
         }
         Instant now = clock.instant();
         List<Shortage> shortages = lines.entrySet().stream()
@@ -53,19 +58,28 @@ public class ReservationService {
         if (!shortages.isEmpty()) {
             Reservation failed = reservations.save(Reservation.failed(orderId, lines, shortages, now));
             events.reservationFailed(failed);
-            return ReserveOutcome.of(failed);
+            return ReserveOutcome.of(failed, lines);
         }
         stock.reserve(locked, lines);
         Reservation reserved = reservations.save(
                 Reservation.reserved(orderId, lines, now, now.plus(properties.reservationTtl())));
         events.stockReserved(reserved);
-        return ReserveOutcome.of(reserved);
+        return ReserveOutcome.of(reserved, lines);
+    }
+
+    /** The order is only created after this answer, so an active hold gets its full time again to be paid in. */
+    private ReserveOutcome repeat(Reservation reservation, SortedMap<String, Integer> lines) {
+        if (reservation.isActive() && reservation.lineMap().equals(lines)) {
+            Instant now = clock.instant();
+            reservation.renew(now.plus(properties.reservationTtl()), now);
+        }
+        return ReserveOutcome.of(reservation, lines);
     }
 
     /** The stored answer for an order, e.g. after losing a race on the order ID's unique constraint. */
     @Transactional(readOnly = true)
-    public Optional<ReserveOutcome> outcomeFor(String orderId) {
-        return reservations.findByOrderId(orderId).map(ReserveOutcome::of);
+    public Optional<ReserveOutcome> outcomeFor(String orderId, SortedMap<String, Integer> lines) {
+        return reservations.findByOrderId(orderId).map(reservation -> ReserveOutcome.of(reservation, lines));
     }
 
     /** Releases an active reservation. Returns false if the order has none. */

@@ -12,7 +12,7 @@ Contract: [libs/contracts/openapi/order-service.v1.yaml](../../libs/contracts/op
 | `POST /v1/cart/items` | `customer` | Adds to the quantity. 404 if the product is not in the catalog. 400 above 99 of one product or 50 products. |
 | `PATCH /v1/cart/items/{productId}` | `customer` | Sets the quantity (1–99). 404 if the line is not in the cart. |
 | `DELETE /v1/cart/items/{productId}` | `customer` | Removes the line. |
-| `POST /v1/checkout` | `customer` | Needs an `Idempotency-Key` (UUID). Returns 201 with the order; the same key returns the same order. |
+| `POST /v1/checkout` | `customer` | Needs an `Idempotency-Key` (UUID). Returns 201 with the order; the same key returns the same order. After a 409, use a new key. |
 | `GET /v1/orders`, `GET /v1/orders/{orderId}` | `customer` | The caller's own orders only, newest first. Anyone else's order, and an ID that is not a UUID, is a 404. |
 | `GET /v1/admin/orders?status=&from=&to=` | `admin` | All orders, newest first. `from` and `to` are calendar days in Swedish time, both inclusive. |
 | `GET /v1/admin/orders/{orderId}` | `admin`, or a service token with scope `orders.read` | Any order. fulfillment-service reads lines and address here for pick jobs and labels ([ADR 0006](../../docs/adr/0006-fulfillment-service.md)). |
@@ -24,7 +24,7 @@ Order lists stop at the newest 200; the contract has no paging yet.
 1. If the key already made an order for this shopper, that order is returned.
 2. `returnUrl` must be on the storefront's origin (`STOREFRONT_ORIGINS`), otherwise the response is 400. The `orderId` query parameter is added to it.
 3. The cart must not be empty (400). Products must still be in the catalog (409 with `unavailable: [productId]`).
-4. inventory-service reserves every line or none. If stock is short, the response is 409 with `shortages: [{productId, requested, available}]` and the cart is kept.
+4. inventory-service reserves every line or none. If stock is short, the response is 409 with `shortages: [{productId, requested, available}]` and the cart is kept. If an earlier attempt with the same key reserved stock but created no order, a retry uses that reservation. It gets a 409 if the reservation has ended or the cart has changed since.
 5. The order is saved as `STOCK_RESERVED` together with `order.placed` (outbox). Then the cart is emptied.
 
 If catalog-service or inventory-service does not answer, checkout returns 503; retry with the same key. `nextAction` stays empty: payment-service opens the payment page asynchronously, and the storefront gets it from `GET /v1/payments/{orderId}` ([payment-service](../payment-service/README.md)).
@@ -105,7 +105,7 @@ Without payment-service, every order stays `STOCK_RESERVED` and is cancelled aft
 
 - 401 and 403 for every role
 - the cart rules
-- checkout, including idempotency, shortages, validation, open-redirect attempts, and catalog and inventory outages
+- checkout, including idempotency, retries after a lost reservation answer, shortages, validation, open-redirect attempts, and catalog and inventory outages
 - the service token being reused
 - order reads and the admin filters
 - every saga event, including duplicate, stale, out-of-order and malformed ones

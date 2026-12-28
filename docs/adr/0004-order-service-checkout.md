@@ -20,6 +20,7 @@ order-service owns carts, checkout and the order saga's state (CLAUDE.md §4). A
 3. **The order ID is derived from the shopper and the Idempotency-Key** (`UUID.nameUUIDFromBytes(sub + key)`).
    - A retried checkout finds the order it created and returns it with 201.
    - inventory-service is idempotent by order ID, so a retry after "not enough stock" also gets its first answer back.
+   - If the first attempt reserved stock but created no order, and that reservation has ended or the cart has changed, the retry gets a 409 (added 2026-12-28). The storefront starts a new attempt with a new key after any 409.
    - Concurrent duplicates hit the primary key; the loser returns the winner's order.
    - Nothing extra is stored. The same key from another shopper is a different order.
 4. **The order is written only after the reservation succeeds**, in status `STOCK_RESERVED`, with `PLACED` first in its history. The order row and `order.placed` share one transaction (outbox). order-service does not consume `inventory.stock-reserved`: it already knows the outcome, and the event could arrive before the order row commits.

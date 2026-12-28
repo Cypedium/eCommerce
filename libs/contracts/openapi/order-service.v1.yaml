@@ -64,7 +64,7 @@ paths:
       description: |
         Reserves stock synchronously over gRPC (inventory-service ReserveStock), creates the order and
         publishes order.placed through the outbox. Idempotent: repeating a request with the same
-        Idempotency-Key returns the original result. If the payment provider needs the shopper to approve
+        Idempotency-Key returns the original result. After a 409, use a new Idempotency-Key. If the payment provider needs the shopper to approve
         the payment, nextAction holds the provider-hosted URL.
       x-roles: [customer]
       parameters:
@@ -85,7 +85,7 @@ paths:
       responses:
         "201": { description: Order created, content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutResult" } } } }
         "400": { description: Invalid address or empty cart, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
-        "409": { description: Not enough stock for one or more lines, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+        "409": { description: "Not enough stock for one or more lines, a product is no longer sold, or an earlier attempt with this Idempotency-Key held other or expired stock", content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
   /orders:
     get:
       summary: The caller's orders, newest first

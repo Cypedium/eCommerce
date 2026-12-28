@@ -7,10 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -33,6 +35,7 @@ import se.aurellgoods.contracts.inventory.v1.ReleaseStockResponse;
 import se.aurellgoods.contracts.inventory.v1.ReserveStockRequest;
 import se.aurellgoods.contracts.inventory.v1.ReserveStockResponse;
 import se.aurellgoods.contracts.inventory.v1.Shortage;
+import se.aurellgoods.contracts.inventory.v1.StockLine;
 
 /**
  * Stand-ins for what order-service calls: the identity provider's token endpoint, catalog-service's GraphQL API and
@@ -54,6 +57,12 @@ final class FakeDependencies {
     final List<String> releasedOrders = new CopyOnWriteArrayList<>();
     final List<String> grpcAuthorizations = new CopyOnWriteArrayList<>();
     final AtomicBoolean inventoryDown = new AtomicBoolean();
+    /** The next reservation is made, but order-service never hears of it. */
+    final AtomicBoolean loseNextAnswer = new AtomicBoolean();
+    final Set<String> expiredOrders = ConcurrentHashMap.newKeySet();
+    /** Runs once, when the next ReserveStock call arrives and before it is handled. */
+    final AtomicReference<Runnable> beforeNextReserve = new AtomicReference<>();
+    private final Map<String, List<StockLine>> reservedLines = new ConcurrentHashMap<>();
 
     private final HttpServer http;
     private final Server grpc;
@@ -152,10 +161,24 @@ final class FakeDependencies {
     /** All or nothing, idempotent by order ID, like the real inventory-service. */
     private final class FakeInventory extends InventoryServiceGrpc.InventoryServiceImplBase {
         @Override
-        public synchronized void reserveStock(ReserveStockRequest request, StreamObserver<ReserveStockResponse> out) {
+        public void reserveStock(ReserveStockRequest request, StreamObserver<ReserveStockResponse> out) {
+            Runnable before = beforeNextReserve.getAndSet(null);
+            if (before != null) {
+                before.run();
+            }
+            reserve(request, out);
+        }
+
+        private synchronized void reserve(ReserveStockRequest request, StreamObserver<ReserveStockResponse> out) {
             reserveCalls.add(request);
             if (inventoryDown.get()) {
                 out.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
+            List<StockLine> firstLines = reservedLines.putIfAbsent(request.getOrderId(), request.getLinesList());
+            if (expiredOrders.contains(request.getOrderId())
+                    || firstLines != null && !firstLines.equals(request.getLinesList())) {
+                out.onError(Status.FAILED_PRECONDITION.asRuntimeException());
                 return;
             }
             ReserveStockResponse response = reservations.computeIfAbsent(request.getOrderId(), orderId -> {
@@ -173,6 +196,10 @@ final class FakeDependencies {
                 return ReserveStockResponse.newBuilder().setResult(ReserveStockResponse.Result.RESERVED)
                         .setReservationId(java.util.UUID.randomUUID().toString()).build();
             });
+            if (loseNextAnswer.getAndSet(false)) {
+                out.onError(Status.UNAVAILABLE.asRuntimeException());
+                return;
+            }
             out.onNext(response);
             out.onCompleted();
         }

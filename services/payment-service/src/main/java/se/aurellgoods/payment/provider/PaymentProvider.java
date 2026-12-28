@@ -23,6 +23,9 @@ public interface PaymentProvider {
     /** Takes the money. {@code idempotencyKey} makes a repeated call harmless. */
     void capture(String providerOrderId, long amount, String idempotencyKey);
 
+    /** Whether the provider has already taken this amount, for a capture whose outcome we do not know. */
+    boolean isCaptured(String providerOrderId, long amount);
+
     /** Gives up an authorization that will not be captured. */
     void cancel(String providerOrderId);
 

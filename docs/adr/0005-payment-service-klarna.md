@@ -18,6 +18,7 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - The shopper enters card or bank details only on Klarna's page (SAQ A).
    - After approval we create the Klarna order from the authorization token. The fraud status must be `ACCEPTED`: anything else cancels the Klarna order and fails the payment as `REJECTED`.
    - Capture goes through Order Management with `Klarna-Idempotency-Key: capture-<paymentId>`, so a retried capture never charges twice.
+   - The authorization is committed before the capture starts (added 2026-12-28). A crash or rollback during capture leaves the payment `AUTHORIZED`, which never expires, so the capture is repeated instead of the order failing after the shopper was charged.
 3. **The status callback is verified without a signature.**
    - Klarna's HPP status callbacks are not signed, so CLAUDE.md §7's "verify the provider signature" cannot be met literally.
    - Instead, each payment's callback URL carries a 32-byte random secret, compared in constant time. A wrong secret gives 404.
@@ -26,7 +27,11 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - `platform.security.public-paths` in platform-starter makes such paths token-free explicitly. Only payment-service uses it.
 4. **A sweep job, not only callbacks.**
    - Every 10 s each open payment is advanced.
-   - That covers lost callbacks, Klarna outages (5xx and timeouts are retried; 4xx fails the payment as `ERROR`) and local runs, where Klarna cannot reach `localhost`.
+   - That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`.
+   - Which Klarna errors are retried (changed 2026-12-28; before, every 4xx failed the payment):
+     - 5xx, timeouts, 401, 408 and 429 are retried. They say nothing about the payment itself.
+     - Any other 4xx fails the payment as `ERROR`, except on capture.
+     - After a refused capture, payment-service reads the Klarna order first, because an earlier attempt may have gone through without its answer arriving. If the amount is captured, the payment is `CAPTURED`. If not, it is cancelled and fails as `ERROR`. If Klarna cannot say, the payment stays `AUTHORIZED` and is tried again.
 5. **Capture needs both the authorization and the stock reservation, in either order.**
    - The two arrive independently: the shopper's approval through Klarna, `inventory.stock-reserved` through Kafka.
    - Whichever comes second triggers the capture. A row lock per payment keeps it single.
@@ -48,5 +53,6 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
 
 - The storefront and the mock API must change: after checkout, poll `GET /v1/payments/{orderId}` and redirect to `nextAction.url`. Until then, the payment page has to be opened by hand. That change comes on a later branch.
 - The Klarna adapter is tested against a fake that follows Klarna's documented API. It has not yet run against the real Playground, because no credentials exist yet. The first run with credentials is the real check.
+- One gap remains: if Klarna authorizes but its answer is lost, and no retry succeeds before the deadline, the payment expires and the Klarna authorization is left uncancelled. No money is taken. Closing it needs a new column.
 - Refunds (CLAUDE.md §4) are P2. A payment captured after an order was cancelled is left for an admin, as in ADR 0004.
 - The service starts only with Klarna credentials unless the simulator is chosen, so a misconfigured cluster fails at startup rather than at the first order.

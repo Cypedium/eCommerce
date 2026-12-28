@@ -2,6 +2,8 @@ package se.aurellgoods.fulfillment.web;
 
 import java.util.List;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,6 +35,13 @@ public class PickJobController {
     @PreAuthorize("hasRole('warehouse')")
     public PickJobView claim(@AuthenticationPrincipal Jwt jwt, @PathVariable String jobId) {
         return pickJobs.claim(ResourceIds.uuid(jobId, PickJobService.PICK_JOB), jwt.getSubject());
+    }
+
+    @PostMapping("/v1/pick-jobs/{jobId}/release")
+    @PreAuthorize("hasAnyRole('warehouse', 'admin')")
+    public PickJobView release(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request, @PathVariable String jobId) {
+        return pickJobs.release(ResourceIds.uuid(jobId, PickJobService.PICK_JOB), jwt.getSubject(),
+                request.isUserInRole("admin"));
     }
 
     @PostMapping("/v1/pick-jobs/{jobId}/packed")

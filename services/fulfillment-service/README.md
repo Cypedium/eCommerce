@@ -10,6 +10,7 @@ Contract: [libs/contracts/openapi/fulfillment-service.v1.yaml](../../libs/contra
 | --- | --- | --- |
 | `GET /v1/pick-jobs` | `warehouse`, `admin` | Jobs that are `OPEN` or `CLAIMED`, oldest first, at most 200 |
 | `POST /v1/pick-jobs/{jobId}/claim` | `warehouse` | `OPEN` → `CLAIMED` by the caller. Claiming your own job again returns it. 409 if someone else holds it or it is packed. |
+| `POST /v1/pick-jobs/{jobId}/release` | `warehouse`, `admin` | `CLAIMED` → `OPEN`, so another worker can claim it. A worker can release only their own job, an admin any. Releasing an open job returns it. 409 if another worker holds it or it is packed. |
 | `POST /v1/pick-jobs/{jobId}/packed` | `warehouse` | `CLAIMED` by the caller → `PACKED`, and `fulfillment.packed` is published. Packing a packed job again returns it and publishes nothing. 409 if the caller has not claimed it. |
 
 Unknown job IDs, and IDs that are not UUIDs, give 404; the role is checked first, so a wrong role is always 403. Claims are serialized by a row lock, so two workers clicking at once get one 200 and one 409.

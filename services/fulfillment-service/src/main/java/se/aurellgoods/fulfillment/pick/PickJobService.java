@@ -54,6 +54,24 @@ public class PickJobService {
         return PickJobView.of(job);
     }
 
+    /** Puts a claimed job back in the queue: the worker's own, or anyone's for an admin. An open job is returned unchanged. */
+    @Transactional
+    public PickJobView release(UUID jobId, String user, boolean admin) {
+        PickJob job = jobs.lockById(jobId).orElseThrow(PickJobService::notFound);
+        switch (job.getStatus()) {
+            case PACKED -> throw conflict("This job is already packed.");
+            case CLAIMED -> {
+                if (!admin && !job.isClaimedBy(user)) {
+                    throw conflict("Another worker has claimed this job.");
+                }
+                job.release(clock.instant());
+                log.info("Pick job {} for order {} released", job.getId(), job.getOrderId());
+            }
+            case OPEN -> { }
+        }
+        return PickJobView.of(job);
+    }
+
     /** Packing a packed job returns it unchanged and publishes nothing. */
     @Transactional
     public PickJobView pack(UUID jobId, String worker) {

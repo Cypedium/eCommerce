@@ -78,6 +78,8 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.4-management
+    # RabbitMQ stores its data under its hostname. Without a fixed one, a recreated container starts empty.
+    hostname: rabbitmq
     restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-shop}

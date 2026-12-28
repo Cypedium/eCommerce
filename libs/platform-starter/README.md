@@ -46,8 +46,8 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.processed-events.cleanup-interval` | `1h` | How often expired IDs are deleted. |
 | `platform.processed-events.batch-size` | `10000` | Rows per delete statement, so a cleanup never holds a long lock. |
 | `platform.service-client.registration-id` | `spring.application.name` | OAuth2 client registration for the service's own token. |
-| `platform.service-client.connect-timeout` | `2s` | Connect timeout of `ServiceRestClients`. |
-| `platform.service-client.read-timeout` | `3s` | Read timeout of `ServiceRestClients`. `create(baseUrl, readTimeout)` overrides it per client. |
+| `platform.service-client.connect-timeout` | `2s` | Connect timeout of `ServiceRestClients` and of the request for the service's token. |
+| `platform.service-client.read-timeout` | `3s` | Read timeout of `ServiceRestClients` and of the token request. `create(baseUrl, readTimeout)` overrides it per client, not for the token. |
 | `platform.kafka.retry.initial-interval` | `1s` | Wait before a failed record's second attempt. |
 | `platform.kafka.retry.multiplier` | `2.0` | Factor applied to the wait after each failure. |
 | `platform.kafka.retry.max-interval` | `1m` | Longest wait between attempts. Keep it well below `max.poll.interval.ms` (5 min), or Kafka moves the partition to another pod. |
@@ -128,6 +128,6 @@ Every bean backs off if the service defines its own:
 
 `ResourceIdsTest` checks UUID parsing and the 404 for anything else.
 
-`ServiceClientsTest` checks the registration id default and override, the startup failure for a missing registration, that services without a registration get no client beans, the bearer header, and the read timeout (against a JDK HTTP server).
+`ServiceClientsTest` checks the registration id default and override, the startup failure for a missing registration, that services without a registration get no client beans, the bearer header, the token request, and the read timeouts of both (against a JDK HTTP server).
 
 `KafkaRetryIT` runs Kafka alone: a listener that fails 15 times, more than spring-kafka's default ten attempts, still gets its record, the next record on the partition waits for it, and each attempt is logged with its cause. `KafkaRetryTest` checks the default schedule, the properties and the back-off rules without Docker.

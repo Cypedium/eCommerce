@@ -10,8 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param registrationId the {@code spring.security.oauth2.client.registration.<id>} to get the token with. Empty means
  *                       {@code spring.application.name}.
- * @param connectTimeout how long {@link ServiceRestClients} waits for a connection
- * @param readTimeout    how long {@link ServiceRestClients} waits for an answer
+ * @param connectTimeout how long {@link ServiceRestClients} and the token request wait for a connection
+ * @param readTimeout    how long {@link ServiceRestClients} and the token request wait for an answer
  */
 @ConfigurationProperties("platform.service-client")
 public record ServiceClientProperties(

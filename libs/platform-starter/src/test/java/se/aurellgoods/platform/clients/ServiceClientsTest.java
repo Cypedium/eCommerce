@@ -2,12 +2,14 @@ package se.aurellgoods.platform.clients;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CountDownLatch;
@@ -25,8 +27,10 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.client.ResourceAccessException;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 class ServiceClientsTest {
@@ -58,6 +62,9 @@ class ServiceClientsTest {
             exchange.sendResponseHeaders(204, -1);
             exchange.close();
         });
+        server.createContext("/token", exchange -> json(exchange, 200,
+                "{\"access_token\":\"from-idp\",\"token_type\":\"Bearer\",\"expires_in\":300}"));
+        server.createContext("/refused", exchange -> json(exchange, 401, "{\"error\":\"invalid_client\"}"));
         server.start();
     }
 
@@ -131,6 +138,42 @@ class ServiceClientsTest {
         var token = new ServiceToken(manager, "order-service");
 
         assertThatThrownBy(token::value).hasMessage("No access token for order-service");
+    }
+
+    @Test
+    void fetchesTheTokenFromTheIdentityProvider() {
+        withTokenUri("/token").run(context ->
+                assertThat(context.getBean(ServiceToken.class).value()).isEqualTo("from-idp"));
+    }
+
+    @Test
+    void aRefusedTokenRequestKeepsTheProvidersError() {
+        withTokenUri("/refused").run(context -> assertThatThrownBy(() -> context.getBean(ServiceToken.class).value())
+                .isInstanceOf(OAuth2AuthorizationException.class).hasMessageContaining("invalid_client"));
+    }
+
+    @Test
+    void givesUpOnAnIdentityProviderThatNeverAnswers() {
+        withTokenUri("/slow").withPropertyValues("platform.service-client.read-timeout=200ms").run(context ->
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                        assertThatThrownBy(() -> context.getBean(ServiceToken.class).value())
+                                .isInstanceOf(OAuth2AuthorizationException.class)
+                                .hasRootCauseInstanceOf(java.net.http.HttpTimeoutException.class)));
+    }
+
+    private WebApplicationContextRunner withTokenUri(String path) {
+        return runner.withPropertyValues(registration("order-service")).withPropertyValues(
+                "spring.application.name=order-service", REGISTRATION + "order-service.client-secret=test-secret",
+                "spring.security.oauth2.client.provider.identity.token-uri=" + baseUrl() + path);
+    }
+
+    private static void json(HttpExchange exchange, int status, String body) throws java.io.IOException {
+        exchange.getRequestBody().readAllBytes();
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
     }
 
     private URI baseUrl() {

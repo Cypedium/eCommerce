@@ -3,6 +3,7 @@ package se.aurellgoods.inventory.stock;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.SortedMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -66,11 +67,22 @@ public class StockService {
         return true;
     }
 
-    /** Admin edit: sets on-hand, creating the row if needed. */
+    @Transactional(readOnly = true)
+    public Optional<Stock> find(String productId) {
+        return stocks.findById(productId);
+    }
+
+    /**
+     * Admin edit: sets on-hand, creating the row if needed. With an expected value (nullable), it is refused if on-hand
+     * is no longer that: units sold since the admin looked would otherwise be put back on sale.
+     */
     @Transactional
-    public Stock setOnHand(String productId, int onHand) {
+    public Stock setOnHand(String productId, int onHand, Integer expectedOnHand) {
         stocks.ensureExists(productId);
         Stock stock = stocks.lockAll(List.of(productId)).getFirst();
+        if (expectedOnHand != null && expectedOnHand != stock.getOnHand()) {
+            throw new StockChangedException(productId, expectedOnHand, stock.getOnHand());
+        }
         int availableBefore = stock.available();
         stock.setOnHand(onHand, clock.instant());
         if (stock.available() != availableBefore) {

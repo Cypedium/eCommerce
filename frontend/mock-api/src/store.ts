@@ -253,10 +253,17 @@ export const createStore = (options: StoreOptions) => {
       return toProduct(record);
     },
 
-    // ---- inventory-service (admin, proposed) ----
-    setStock: (productId: string, onHand: unknown) => {
+    // ---- inventory-service (admin) ----
+    getStock: (productId: string) => {
+      const { onHand, reserved } = requireProduct(productId);
+      return { productId, onHand, reserved, available: onHand - reserved };
+    },
+    setStock: (productId: string, onHand: unknown, expectedOnHand?: unknown) => {
       if (!Number.isInteger(onHand) || (onHand as number) < 0) throw badRequest("onHand must be a non-negative integer");
       const record = requireProduct(productId);
+      if (expectedOnHand != null && expectedOnHand !== record.onHand) {
+        throw conflict(`Nothing was saved: units on hand changed from ${expectedOnHand} to ${record.onHand} in the meantime. Count again`);
+      }
       if ((onHand as number) < record.reserved) {
         throw conflict(`onHand cannot drop below the ${record.reserved} reserved units`);
       }

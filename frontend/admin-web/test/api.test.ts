@@ -68,11 +68,18 @@ describe("admin api", () => {
 
   it("sets stock with PUT", async () => {
     const fetchMock = vi.fn(async () => json({ productId: "p1", onHand: 10, reserved: 0, available: 10 }));
-    await createApi(config, createHttp(() => "t", fetchMock)).stock.set("p1", 10);
+    await createApi(config, createHttp(() => "t", fetchMock)).stock.set("p1", 10, 7);
     const [url, init] = callOf(fetchMock);
     expect(url).toBe("https://apim.test/v1/admin/stock/p1");
     expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body as string)).toEqual({ onHand: 10 });
+    expect(JSON.parse(init.body as string)).toEqual({ onHand: 10, expectedOnHand: 7 });
+  });
+
+  it("reads the stock level", async () => {
+    const level = { productId: "p1", onHand: 10, reserved: 2, available: 8 };
+    const fetchMock = vi.fn(async () => json(level));
+    expect(await createApi(config, createHttp(() => "t", fetchMock)).stock.get("p1")).toEqual(level);
+    expect(callOf(fetchMock)[0]).toBe("https://apim.test/v1/admin/stock/p1");
   });
 
   it("sends catalog mutations as named GraphQL operations", async () => {

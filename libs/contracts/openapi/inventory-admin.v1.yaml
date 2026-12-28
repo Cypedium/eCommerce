@@ -1,17 +1,29 @@
 openapi: 3.1.0
 info:
   title: inventory-service admin API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Admin stock edits (user story 6), approved 2026-12-16 (ADR 0001 decision 6). inventory-service otherwise
     exposes only gRPC (ReserveStock, ReleaseStock) to order-service. Creates the stock row if the product has none.
     A change emits inventory.stock-changed, which updates catalog-service's stockAvailable.
+    1.1.0 adds reading the stock level and the optional expectedOnHand (approved 2026-12-28).
 servers:
   - url: /v1
 security:
   - bearerAuth: []
 paths:
   /admin/stock/{productId}:
+    get:
+      summary: Read the stock level of a product
+      description: A product whose stock was never set has no units, so all quantities are 0 (not a 404).
+      x-roles: [admin]
+      parameters:
+        - { name: productId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Current stock level
+          content: { application/json: { schema: { $ref: "#/components/schemas/StockLevel" } } }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
     put:
       summary: Set the on-hand quantity of a product
       x-roles: [admin]
@@ -26,21 +38,28 @@ paths:
               required: [onHand]
               properties:
                 onHand: { type: integer, minimum: 0, maximum: 1000000 }
+                expectedOnHand:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+                  description: |
+                    The onHand the admin saw before counting. If it is no longer the current value (for example, a
+                    payment was captured in between), nothing is saved and the answer is 409. Omit it to skip the check.
       responses:
         "200":
           description: New stock level
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [productId, onHand, reserved, available]
-                properties:
-                  productId: { type: string }
-                  onHand: { type: integer }
-                  reserved: { type: integer }
-                  available: { type: integer }
+          content: { application/json: { schema: { $ref: "#/components/schemas/StockLevel" } } }
         "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
-        "409": { description: onHand would drop below reserved units, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+        "409": { description: "onHand would drop below reserved units, or expectedOnHand is not the current value", content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
 components:
+  schemas:
+    StockLevel:
+      type: object
+      required: [productId, onHand, reserved, available]
+      properties:
+        productId: { type: string }
+        onHand: { type: integer }
+        reserved: { type: integer }
+        available: { type: integer }
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

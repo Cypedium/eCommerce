@@ -52,7 +52,11 @@ final class FakeKlarna {
     final AtomicInteger refuseAll = new AtomicInteger();
     final AtomicInteger orderReadStatus = new AtomicInteger(200);
     final Queue<CaptureAnswer> captureAnswers = new ConcurrentLinkedQueue<>();
+    /** The next authorization is made, but the answer is lost. */
+    final AtomicBoolean loseNextAuthorization = new AtomicBoolean();
+    final AtomicInteger cancelStatus = new AtomicInteger(204);
     private final Map<String, String> ordersByAuthorization = new ConcurrentHashMap<>();
+    private final Map<String, String> authorizationBodies = new ConcurrentHashMap<>();
     private final Map<String, Long> capturedAmounts = new ConcurrentHashMap<>();
     volatile String fraudStatus = "ACCEPTED";
     private final AtomicInteger counter = new AtomicInteger();
@@ -76,6 +80,11 @@ final class FakeKlarna {
     /** What the shopper does on Klarna's page. */
     void shopper(String hppSessionId, String status) {
         hppStatus.put(hppSessionId, status);
+    }
+
+    /** The Klarna order made from this session's approval, or null. */
+    String orderOf(String hppSessionId) {
+        return ordersByAuthorization.get("/payments/v1/authorizations/auth-" + hppSessionId + "/order");
     }
 
     List<Call> calls(String method, String pathPrefix) {
@@ -125,6 +134,14 @@ final class FakeKlarna {
             respond(exchange, 200, "{\"session_id\":\"" + sessionId + "\",\"status\":\"" + status + "\"" + token + "}");
         } else if (method.equals("POST") && path.startsWith("/payments/v1/authorizations/")) {
             String orderId = ordersByAuthorization.computeIfAbsent(path, p -> "kl-order-" + n); // one order per token
+            if (!authorizationBodies.computeIfAbsent(path, p -> body).equals(body)) {
+                respond(exchange, 409, "{\"error_code\":\"BAD_VALUE\"}");
+                return;
+            }
+            if (loseNextAuthorization.getAndSet(false)) {
+                respond(exchange, 503, "");
+                return;
+            }
             respond(exchange, 200, "{\"order_id\":\"" + orderId + "\",\"fraud_status\":\"" + fraudStatus + "\"}");
         } else if (method.equals("POST") && path.endsWith("/captures")) {
             CaptureAnswer answer = captureAnswers.isEmpty() ? new CaptureAnswer(201, true) : captureAnswers.remove();
@@ -135,7 +152,7 @@ final class FakeKlarna {
         } else if (method.equals("GET") && path.startsWith("/ordermanagement/v1/orders/")) {
             respond(exchange, orderReadStatus.get(), "{\"captured_amount\":" + capturedAmounts.getOrDefault(path, 0L) + "}");
         } else if (method.equals("POST") && path.endsWith("/cancel")) {
-            respond(exchange, 204, "");
+            respond(exchange, cancelStatus.get(), "");
         } else {
             respond(exchange, 404, "");
         }

@@ -19,6 +19,8 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - After approval we create the Klarna order from the authorization token. The fraud status must be `ACCEPTED`: anything else cancels the Klarna order and fails the payment as `REJECTED`.
    - Capture goes through Order Management with `Klarna-Idempotency-Key: capture-<paymentId>`, so a retried capture never charges twice.
    - The authorization is committed before the capture starts (added 2026-12-28). A crash or rollback during capture leaves the payment `AUTHORIZED`, which never expires, so the capture is repeated instead of the order failing after the shopper was charged.
+   - The shopper's approval (Klarna's authorization token) is committed before we ask for the Klarna order (added 2026-12-28). Klarna makes one order per token and returns it again for an identical request, so a lost answer is settled by repeating the request. The order data is therefore serialized in a fixed field order.
+   - If the deadline passes first, the payment fails at once, so the stock is released on time. The sweep then repeats the request only to learn the Klarna order's ID, and cancels it. The token is removed when that is done.
 3. **The status callback is verified without a signature.**
    - Klarna's HPP status callbacks are not signed, so CLAUDE.md §7's "verify the provider signature" cannot be met literally.
    - Instead, each payment's callback URL carries a 32-byte random secret, compared in constant time. A wrong secret gives 404.
@@ -56,6 +58,6 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
 
 - The storefront and the mock API must change: after checkout, poll `GET /v1/payments/{orderId}` and redirect to `nextAction.url`. Until then, the payment page has to be opened by hand. That change comes on a later branch.
 - The Klarna adapter is tested against a fake that follows Klarna's documented API. It has not yet run against the real Playground, because no credentials exist yet. The first run with credentials is the real check.
-- One gap remains: if Klarna authorizes but its answer is lost, and no retry succeeds before the deadline, the payment expires and the Klarna authorization is left uncancelled. No money is taken. Closing it needs a new column.
+- An unused Klarna authorization can still be left behind if Klarna refuses to repeat its answer: its tokens last 60 minutes, and its documentation does not say whether a repeat works after that. No money is taken, the error log names the payment, and the authorization expires at Klarna.
 - Refunds (CLAUDE.md §4) are P2. A payment captured after an order was cancelled is left for an admin, as in ADR 0004.
 - The service starts only with Klarna credentials unless the simulator is chosen, so a misconfigured cluster fails at startup rather than at the first order.

@@ -408,6 +408,114 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
+    void aLostAuthorizationAnswerIsAskedForAgain() {
+        UUID orderId = approvedWithStock();
+        KLARNA.loseNextAuthorization.set(true);
+
+        processor.advance(paymentId(orderId));
+        assertThat(status(orderId)).isEqualTo("AWAITING_SHOPPER");
+        processor.advance(paymentId(orderId));
+
+        assertCapturedOnce(orderId);
+        assertThat(captures(orderId)).as("the order Klarna had already made").singleElement()
+                .satisfies(c -> assertThat(c.path()).contains(KLARNA.orderOf(sessionId(orderId))));
+        assertThat(authorizationToken(orderId)).isNull();
+    }
+
+    @Test
+    void aLostAuthorizationIsCancelledAfterTheDeadlineOnceKlarnaAnswers() throws InterruptedException {
+        UUID orderId = approvedWithStock();
+        KLARNA.loseNextAuthorization.set(true);
+        processor.advance(paymentId(orderId));
+        passDeadline(orderId);
+
+        KLARNA.down.set(true);
+        try {
+            sweep.sweep();
+        } finally {
+            KLARNA.down.set(false);
+        }
+        assertThat(status(orderId)).as("the order does not wait for Klarna").isEqualTo("FAILED");
+        assertThat(outbox("payment.failed", orderId)).singleElement().satisfies(e -> assertThat(e).contains("EXPIRED"));
+
+        KLARNA.cancelStatus.set(503);
+        try {
+            sweep.sweep();
+        } finally {
+            KLARNA.cancelStatus.set(204);
+        }
+        assertThat(authorizationToken(orderId)).as("not cancelled yet").isNotNull();
+        int authorizations = authorizations(orderId);
+        sweep.sweep();
+        sweep.sweep();
+
+        assertThat(cancels(orderId)).as("one failed, one done, none after").hasSize(2).allSatisfy(c ->
+                assertThat(c.path()).contains(KLARNA.orderOf(sessionId(orderId))));
+        assertThat(authorizations(orderId)).as("the Klarna order is known by now").isEqualTo(authorizations);
+        assertThat(authorizationToken(orderId)).isNull();
+        assertThat(outbox("payment.failed", orderId)).hasSize(1);
+        assertThat(outbox("payment.authorized", orderId)).isEmpty();
+        assertThat(outbox("payment.captured", orderId)).isEmpty();
+    }
+
+    /** The pod dies after Klarna made the order, before the commit; nobody looks again until after the deadline. */
+    @Test
+    void aCrashDuringTheAuthorizationLeavesNothingOpenAtKlarna() throws InterruptedException {
+        UUID orderId = approvedWithStock();
+        doThrow(new IllegalStateException("pod died")).doCallRealMethod()
+                .when(outbox).publish(eq("payment.authorized"), any(), any(), any());
+        assertThatThrownBy(() -> processor.advance(paymentId(orderId))).hasMessage("pod died");
+        passDeadline(orderId);
+
+        sweep.sweep();
+
+        assertThat(status(orderId)).isEqualTo("FAILED");
+        assertThat(cancels(orderId)).singleElement()
+                .satisfies(c -> assertThat(c.path()).contains(KLARNA.orderOf(sessionId(orderId))));
+    }
+
+    /** As left by a pod of the previous version during a rolling deployment. */
+    @Test
+    void anAuthorizationInUseIsNeverCancelled() throws InterruptedException {
+        UUID orderId = UUID.randomUUID();
+        placeOrder(orderId, "anna-sub");
+        awaitStatus(orderId, "AWAITING_SHOPPER");
+        KLARNA.shopper(sessionId(orderId), "COMPLETED");
+        callback(orderId);
+        assertThat(status(orderId)).isEqualTo("AUTHORIZED");
+        jdbc.update("update payment set authorization_token = 'left-behind' where order_id = ?", orderId);
+
+        sweep.sweep();
+        assertThat(status(orderId)).isEqualTo("AUTHORIZED");
+        assertThat(authorizationToken(orderId)).isNull();
+        stockReserved(orderId);
+        awaitStatus(orderId, "CAPTURED");
+
+        assertThat(cancels(orderId)).isEmpty();
+    }
+
+    @Test
+    void aRefusalEndsTheSearchForALostAuthorization() throws InterruptedException {
+        UUID orderId = approvedWithStock();
+        KLARNA.loseNextAuthorization.set(true);
+        processor.advance(paymentId(orderId));
+        passDeadline(orderId);
+        KLARNA.refuseAll.set(404); // the token is older than Klarna's 60 minutes
+        try {
+            processor.advance(paymentId(orderId));
+        } finally {
+            KLARNA.refuseAll.set(0);
+        }
+        int authorizations = authorizations(orderId);
+
+        sweep.sweep();
+
+        assertThat(status(orderId)).isEqualTo("FAILED");
+        assertThat(authorizationToken(orderId)).isNull();
+        assertThat(authorizations(orderId)).as("not asked again").isEqualTo(authorizations);
+    }
+
+    @Test
     void wrongCredentialsDoNotFailOpenPayments() {
         UUID orderId = UUID.randomUUID();
         placeOrder(orderId, "anna-sub");
@@ -447,6 +555,14 @@ class KlarnaPaymentIT extends PaymentITSupport {
                         now(), now() - interval '10 minutes', now())""",
                     id, UUID.randomUUID(), RETURN_URL, "abandoned-" + id);
         }
+    }
+
+    private String authorizationToken(UUID orderId) {
+        return jdbc.queryForObject("select authorization_token from payment where order_id = ?", String.class, orderId);
+    }
+
+    private int authorizations(UUID orderId) {
+        return KLARNA.calls("POST", "/payments/v1/authorizations/auth-" + sessionId(orderId)).size();
     }
 
     private void passDeadline(UUID orderId) {

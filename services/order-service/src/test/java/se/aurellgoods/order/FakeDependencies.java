@@ -46,6 +46,7 @@ final class FakeDependencies {
     static final String SERVICE_TOKEN = "order-service-token";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    final AtomicBoolean loginServerDown = new AtomicBoolean();
     final AtomicInteger tokenRequests = new AtomicInteger();
     final Map<String, Map<String, Object>> products = new ConcurrentHashMap<>();
     final AtomicBoolean catalogDown = new AtomicBoolean();
@@ -104,6 +105,10 @@ final class FakeDependencies {
         String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         if (!form.contains("grant_type=client_credentials")) {
             respond(exchange, 400, "{\"error\":\"unsupported_grant_type\"}");
+            return;
+        }
+        if (loginServerDown.get()) {
+            respond(exchange, 503, "");
             return;
         }
         tokenRequests.incrementAndGet();

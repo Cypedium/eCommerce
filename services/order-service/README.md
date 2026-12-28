@@ -25,9 +25,9 @@ Order lists stop at the newest 200; the contract has no paging yet.
 2. `returnUrl` must be on the storefront's origin (`STOREFRONT_ORIGINS`), otherwise the response is 400. The `orderId` query parameter is added to it.
 3. The cart must not be empty (400). Products must still be in the catalog (409 with `unavailable: [productId]`).
 4. inventory-service reserves every line or none. If stock is short, the response is 409 with `shortages: [{productId, requested, available}]` and the cart is kept. If an earlier attempt with the same key reserved stock but created no order, a retry uses that reservation. It gets a 409 if the reservation has ended or the cart has changed since.
-5. The order is saved as `STOCK_RESERVED` together with `order.placed` (outbox). Then the cart is emptied.
+5. The order is saved as `STOCK_RESERVED` together with `order.placed` (outbox). Then the cart is emptied. If that did not happen, a retry with the same key empties it, but only if it still holds exactly what was ordered.
 
-If catalog-service or inventory-service does not answer, checkout returns 503; retry with the same key. `nextAction` stays empty: payment-service opens the payment page asynchronously, and the storefront gets it from `GET /v1/payments/{orderId}` ([payment-service](../payment-service/README.md)).
+If catalog-service or inventory-service does not answer, or the login server gives order-service no token for the call, checkout returns 503; retry with the same key. `nextAction` stays empty: payment-service opens the payment page asynchronously, and the storefront gets it from `GET /v1/payments/{orderId}` ([payment-service](../payment-service/README.md)).
 
 ### Statuses
 
@@ -78,6 +78,7 @@ The address and email are personal data. They are not logged and never put in ev
 | `DB_HOST`, `POSTGRES_PORT` | `localhost`, `5432` | Database host and port |
 | `POSTGRES_SERVICE_PASSWORD` | — | Password of the `orders` role |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | `localhost`, `6379`, — | Redis |
+| `REDIS_TIMEOUT` | `3s` | How long to wait for a Redis command |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Kafka |
 | `OIDC_ISSUER_URI` | `http://localhost:8080/realms/shop` | Issuer of incoming tokens |
 | `OIDC_TOKEN_URI` | Keycloak's token endpoint | Where order-service gets its own token |
@@ -106,7 +107,7 @@ Without payment-service, every order stays `STOCK_RESERVED` and is cancelled aft
 
 - 401 and 403 for every role
 - the cart rules
-- checkout, including idempotency, retries after a lost reservation answer, shortages, validation, open-redirect attempts, and catalog and inventory outages
+- checkout, including idempotency, retries after a lost reservation answer, shortages, validation, open-redirect attempts, and catalog, inventory and login server outages
 - the service token being reused
 - order reads and the admin filters
 - every saga event, including duplicate, stale, out-of-order and malformed ones

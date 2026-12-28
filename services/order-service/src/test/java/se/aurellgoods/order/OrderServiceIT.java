@@ -1,6 +1,7 @@
 package se.aurellgoods.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -9,6 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -40,6 +42,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -53,6 +56,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import se.aurellgoods.order.checkout.InventoryClient;
+import se.aurellgoods.order.clients.DependencyUnavailableException;
 import se.aurellgoods.order.saga.SagaTimeoutJob;
 import se.aurellgoods.testsupport.Containers;
 
@@ -118,6 +123,12 @@ class OrderServiceIT {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private InventoryClient inventory;
+
+    @Autowired
+    private OAuth2AuthorizedClientService serviceTokens;
 
     /** Shopper and admin tokens; the platform's real converter maps the roles. */
     @TestConfiguration
@@ -316,6 +327,34 @@ class OrderServiceIT {
                 .as("the same key from another shopper is a different order").isEqualTo(400);
     }
 
+    /** The first attempt created the order but died before it emptied the cart: the cart is still what was ordered. */
+    @Test
+    void aRetryEmptiesTheCartItsOrderCameFrom() {
+        String mug = product("Mug", 12_900, 5);
+        add("bertil", mug, 2);
+        UUID key = UUID.randomUUID();
+        checkout("bertil", key, address());
+        add("bertil", mug, 2);
+
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(201);
+
+        assertThat(body(call(HttpMethod.GET, "/v1/cart", "bertil", null)).path("lines")).isEmpty();
+    }
+
+    @Test
+    void aRetryKeepsACartThatHasChangedSinceTheOrder() {
+        String mug = product("Mug", 12_900, 5);
+        add("bertil", mug, 2);
+        UUID key = UUID.randomUUID();
+        checkout("bertil", key, address());
+        add("bertil", mug, 1);
+
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(201);
+
+        assertThat(body(call(HttpMethod.GET, "/v1/cart", "bertil", null)).path("itemCount").asInt()).isEqualTo(1);
+        call(HttpMethod.DELETE, "/v1/cart/items/" + mug, "bertil", null);
+    }
+
     @Test
     void aRetryAfterALostReservationAnswerCreatesTheOrder() {
         String mug = product("Mug", 12_900, 5);
@@ -444,12 +483,31 @@ class OrderServiceIT {
     }
 
     @Test
+    void loginServerOutageIs503() {
+        String mug = product("Mug", 12_900, 5);
+        add("bertil", mug, 1);
+        loginServerDown();
+        try {
+            assertThat(call(HttpMethod.GET, "/v1/cart", "bertil", null).getStatusCode().value()).isEqualTo(503);
+            assertThat(checkout("bertil", UUID.randomUUID(), address()).getStatusCode().value()).isEqualTo(503);
+            // The token can also run out between checkout's catalog and inventory calls.
+            assertThatThrownBy(() -> inventory.reserve(UUID.randomUUID(), new TreeMap<>(Map.of(mug, 1))))
+                    .isInstanceOf(DependencyUnavailableException.class);
+        } finally {
+            FAKES.loginServerDown.set(false);
+        }
+        assertThat(call(HttpMethod.GET, "/v1/cart", "bertil", null).getStatusCode().value()).as("recovers").isEqualTo(200);
+        call(HttpMethod.DELETE, "/v1/cart/items/" + mug, "bertil", null);
+    }
+
+    @Test
     void serviceTokenIsReused() {
         String mug = product("Mug", 12_900, 5);
         add("bertil", mug, 1);
+        int tokenRequests = FAKES.tokenRequests.get();
         call(HttpMethod.GET, "/v1/cart", "bertil", null);
         call(HttpMethod.GET, "/v1/cart", "bertil", null);
-        assertThat(FAKES.tokenRequests.get()).as("cached until shortly before it expires").isEqualTo(1);
+        assertThat(FAKES.tokenRequests.get()).as("cached until shortly before it expires").isEqualTo(tokenRequests);
         call(HttpMethod.DELETE, "/v1/cart/items/" + mug, "bertil", null);
     }
 
@@ -631,6 +689,22 @@ class OrderServiceIT {
     }
 
     @Test
+    void theTimeoutJobFinishesDuringALoginServerOutage() {
+        String first = placeOrder("anna");
+        String second = placeOrder("anna");
+        makeOld(first);
+        makeOld(second);
+        loginServerDown();
+        try {
+            timeoutJob.cancelTimedOut();
+        } finally {
+            FAKES.loginServerDown.set(false);
+        }
+
+        assertThat(List.of(status(first), status(second))).containsOnly("CANCELLED");
+    }
+
+    @Test
     void anAuthorizedPaymentStopsTheTimeoutUntilItIsCaptured() {
         String orderId = placeOrder("anna");
         sendOrderEvent("payment.authorized", orderId);
@@ -672,6 +746,12 @@ class OrderServiceIT {
     }
 
     // ---- helpers ----
+
+    /** The login server fails, and order-service has no token left from before. */
+    private void loginServerDown() {
+        FAKES.loginServerDown.set(true);
+        serviceTokens.removeAuthorizedClient("order-service", "order-service");
+    }
 
     private static void sendOrderEvent(String topic, String orderId) {
         send(topic, orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");

@@ -11,6 +11,7 @@ import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 
 import se.aurellgoods.contracts.inventory.v1.InventoryServiceGrpc;
@@ -55,6 +56,8 @@ public class InventoryClient {
             }
             log.warn("ReserveStock for order {} failed: {}", orderId, e.getStatus().getCode());
             throw new DependencyUnavailableException("inventory-service", e);
+        } catch (OAuth2AuthorizationException | IllegalStateException e) {
+            throw noToken("ReserveStock", orderId, e);
         }
         return switch (response.getResult()) {
             case RESERVED -> new Reservation(true, List.of());
@@ -73,7 +76,15 @@ public class InventoryClient {
         } catch (StatusRuntimeException e) {
             log.warn("ReleaseStock for order {} failed: {}", orderId, e.getStatus().getCode());
             throw new DependencyUnavailableException("inventory-service", e);
+        } catch (OAuth2AuthorizationException | IllegalStateException e) {
+            throw noToken("ReleaseStock", orderId, e);
         }
+    }
+
+    /** The identity provider gave us no token, so the call was never sent. */
+    private static DependencyUnavailableException noToken(String call, UUID orderId, RuntimeException e) {
+        log.warn("{} for order {} not sent, no service token: {}", call, orderId, e.getClass().getSimpleName());
+        return new DependencyUnavailableException("inventory-service", e);
     }
 
     private InventoryServiceGrpc.InventoryServiceBlockingStub stub() {

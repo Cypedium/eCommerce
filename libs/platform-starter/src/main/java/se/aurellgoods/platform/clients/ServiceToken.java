@@ -25,7 +25,7 @@ public class ServiceToken {
         return registrationId;
     }
 
-    /** The current access token. Throws if the identity provider gave none. */
+    /** The current access token. Throws if the identity provider gave none, or did not answer in time. */
     public String value() {
         OAuth2AuthorizedClient client = manager.authorize(request);
         if (client == null) {

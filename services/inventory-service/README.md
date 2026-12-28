@@ -26,14 +26,15 @@ Contract: [libs/contracts/openapi/inventory-admin.v1.yaml](../../libs/contracts/
 
 | Endpoint | Who | Notes |
 | --- | --- | --- |
-| `PUT /v1/admin/stock/{productId}` with `{"onHand": n}` | `admin` | Sets the units on hand and creates the row if missing. Returns `{productId, onHand, reserved, available}`. |
+| `GET /v1/admin/stock/{productId}` | `admin` | Returns `{productId, onHand, reserved, available}`. All quantities are 0 if the stock was never set. |
+| `PUT /v1/admin/stock/{productId}` with `{"onHand": n, "expectedOnHand": m}` | `admin` | Sets the units on hand and creates the row if missing. Returns the new level. `expectedOnHand` is optional: the value the admin saw before counting. |
 
 Errors are RFC 7807 problem details:
 
-- `400`: `onHand` missing or outside 0–1,000,000, or a malformed product ID.
+- `400`: `onHand` missing, `onHand` or `expectedOnHand` outside 0–1,000,000, or a malformed product ID.
 - `401`: no valid token.
 - `403`: not an admin.
-- `409`: `onHand` below the units already reserved.
+- `409`: `onHand` below the units already reserved, or `expectedOnHand` is no longer the current value (units were sold, or another admin saved). Nothing is saved.
 
 ## Reservations
 

@@ -536,7 +536,60 @@ class InventoryServiceIT {
     }
 
     @Test
+    void adminReadsTheStockLevel() {
+        String a = product(5);
+        grpc("order-service").reserveStock(reserve(orderId(), line(a, 2)));
+
+        ResponseEntity<String> response = get("admin", a);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).contains("\"productId\":\"" + a + "\"", "\"onHand\":5", "\"reserved\":2", "\"available\":3");
+    }
+
+    @Test
+    void productWithoutStockRowHasNoUnits() {
+        String a = "new-" + UUID.randomUUID().toString().substring(0, 8);
+
+        ResponseEntity<String> response = get("admin", a);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody()).contains("\"onHand\":0", "\"reserved\":0", "\"available\":0");
+        assertThat(put("admin", a, "{\"onHand\":4,\"expectedOnHand\":0}").getStatusCode().value()).isEqualTo(200);
+        assertThat(stock(a)).containsExactly(4, 0);
+    }
+
+    @Test
+    void adminEditIsRefusedWhenUnitsWereSoldSinceTheRead() {
+        String a = product(5);
+        String order = orderId();
+        grpc("order-service").reserveStock(reserve(order, line(a, 1)));
+        sendPayment("payment.captured", order);
+        await(() -> "COMMITTED".equals(status(order)), "order " + order + " committed");
+        int events = outbox("inventory.stock-changed", a).size();
+
+        ResponseEntity<String> refused = put("admin", a, "{\"onHand\":6,\"expectedOnHand\":5}");
+
+        assertThat(refused.getStatusCode().value()).isEqualTo(409);
+        assertThat(refused.getHeaders().getContentType()).hasToString("application/problem+json");
+        assertThat(refused.getBody()).contains("changed from 5 to 4");
+        assertThat(stock(a)).containsExactly(4, 0);
+        assertThat(outbox("inventory.stock-changed", a)).hasSize(events);
+
+        assertThat(put("admin", a, "{\"onHand\":6,\"expectedOnHand\":4}").getStatusCode().value()).isEqualTo(200);
+        assertThat(stock(a)).containsExactly(6, 0);
+    }
+
+    @Test
+    void readingStockChecksTokenRoleAndProductId() {
+        assertThat(get(null, "p-1").getStatusCode().value()).isEqualTo(401);
+        assertThat(get("customer", "p-1").getStatusCode().value()).isEqualTo(403);
+        assertThat(get("order-service", "p-1").getStatusCode().value()).isEqualTo(403);
+        assertThat(get("admin", "bad id!").getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
     void adminEndpointChecksTokenRoleAndBody() {
+        assertThat(put("admin", "p-1", "{\"onHand\":1,\"expectedOnHand\":-1}").getStatusCode().value()).isEqualTo(400);
         assertThat(put(null, "p-1", "{\"onHand\":1}").getStatusCode().value()).isEqualTo(401);
         assertThat(put("customer", "p-1", "{\"onHand\":1}").getStatusCode().value()).isEqualTo(403);
         assertThat(put("order-service", "p-1", "{\"onHand\":1}").getStatusCode().value()).isEqualTo(403);
@@ -597,6 +650,15 @@ class InventoryServiceIT {
             request.header("Authorization", "Bearer " + token);
         }
         return request.body(body).retrieve().onStatus(HttpStatusCode::isError, (req, res) -> { }).toEntity(String.class);
+    }
+
+    private ResponseEntity<String> get(String token, String productId) {
+        RestClient.RequestHeadersSpec<?> request = RestClient.create("http://127.0.0.1:" + httpPort).get()
+                .uri("/v1/admin/stock/{id}", productId);
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        return request.retrieve().onStatus(HttpStatusCode::isError, (req, res) -> { }).toEntity(String.class);
     }
 
     /** [onHand, reserved] */

@@ -338,6 +338,25 @@ class InventoryServiceIT {
         assertThat(outbox("inventory.stock-changed", a)).last().satisfies(p -> assertThat(p).contains("\"available\":4"));
     }
 
+    /** catalog-service keeps the level with the latest occurred-at, so it must follow the order of the changes. */
+    @Test
+    void stockEventsStayInOrderAfterAChangeByAPodWhoseClockIsAhead() {
+        String a = product(5);
+        jdbc.update("update stock set updated_at = now() + interval '1 minute' where product_id = ?", a);
+        Instant aheadOfUs = jdbc.queryForObject("select updated_at from stock where product_id = ?",
+                java.sql.Timestamp.class, a).toInstant();
+        String order = orderId();
+
+        grpc("order-service").reserveStock(reserve(order, line(a, 5)));
+        grpc("order-service").releaseStock(release(order));
+
+        List<Instant> times = jdbc.queryForList("select occurred_at from platform.outbox where topic = "
+                + "'inventory.stock-changed' and message_key = ? order by seq", java.sql.Timestamp.class, a).stream()
+                .map(java.sql.Timestamp::toInstant).toList();
+        assertThat(times).as("set, reserved, released").hasSize(3).isSorted().doesNotHaveDuplicates();
+        assertThat(times.get(1)).isAfter(aheadOfUs);
+    }
+
     @Test
     void expiredReservationsAreReleased() {
         String a = product(6);

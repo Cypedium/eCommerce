@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aurellgoods.se/contracts/events/inventory.stock-changed.v1.schema.json",
   "title": "inventory.stock-changed (v1)",
-  "description": "Fact: the number of units available to sell for one product changed. Producer: inventory-service. Consumer: catalog-service (Product.stockAvailable). Kafka key: productId. Headers: event-id, event-type = StockChanged, occurred-at (ADR 0002).",
+  "description": "Fact: the number of units available to sell for one product changed. Producer: inventory-service. Consumer: catalog-service (Product.stockAvailable). Kafka key: productId. Headers: event-id, event-type = StockChanged, occurred-at (ADR 0002), which increases with every change of the same product: keep the level with the latest one.",
   "type": "object",
   "required": ["productId", "available"],
   "properties": {

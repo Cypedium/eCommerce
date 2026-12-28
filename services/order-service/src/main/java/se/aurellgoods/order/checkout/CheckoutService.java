@@ -54,6 +54,7 @@ public class CheckoutService {
         UUID orderId = orderId(customerId, idempotencyKey);
         Optional<OrderView> existing = queries.customerOrder(customerId, orderId);
         if (existing.isPresent()) {
+            clearCartIfStillOrdered(customerId, existing.get());
             return existing.get();
         }
         String returnUrl = returnUrl(request.returnUrl(), orderId);
@@ -112,6 +113,24 @@ public class CheckoutService {
             log.warn("Order {} placed but its cart was not cleared: {}", orderId, e.getClass().getSimpleName());
         }
         return order;
+    }
+
+    /**
+     * For a retry whose first attempt created the order but did not get to empty the cart. A cart with anything else in
+     * it is kept: the shopper has changed it since.
+     */
+    private void clearCartIfStillOrdered(String customerId, OrderView order) {
+        try {
+            Map<String, Integer> ordered = order.lines().stream()
+                    .collect(Collectors.toMap(OrderView.Line::productId, OrderView.Line::quantity, Integer::sum));
+            Map<String, Integer> inCart = cart.lines(customerId).stream()
+                    .collect(Collectors.toMap(CartStore.Line::productId, CartStore.Line::quantity, Integer::sum));
+            if (inCart.equals(ordered)) {
+                cart.clear(customerId);
+            }
+        } catch (RuntimeException e) {
+            log.warn("The cart of order {} was not checked on a retry: {}", order.id(), e.getClass().getSimpleName());
+        }
     }
 
     /** Same shopper and key, same order: a name-based UUID, so nothing extra to store. */

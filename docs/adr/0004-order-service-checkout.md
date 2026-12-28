@@ -18,7 +18,7 @@ order-service owns carts, checkout and the order saga's state (CLAUDE.md §4). A
    - Every change is one atomic Redis command, so concurrent "add" clicks never lose an update.
    - An untouched cart expires after 30 days. Limits: at most 50 lines and 99 of each product.
 3. **The order ID is derived from the shopper and the Idempotency-Key** (`UUID.nameUUIDFromBytes(sub + key)`).
-   - A retried checkout finds the order it created and returns it with 201.
+   - A retried checkout finds the order it created and returns it with 201. If the cart still holds exactly what was ordered, the first attempt did not get to empty it, so the retry does (added 2026-12-28). Any other cart is kept.
    - inventory-service is idempotent by order ID, so a retry after "not enough stock" also gets its first answer back.
    - If the first attempt reserved stock but created no order, and that reservation has ended or the cart has changed, the retry gets a 409 (added 2026-12-28). The storefront starts a new attempt with a new key after any 409.
    - Concurrent duplicates hit the primary key; the loser returns the winner's order.
@@ -42,6 +42,6 @@ order-service owns carts, checkout and the order saga's state (CLAUDE.md §4). A
 
 ## Consequences
 
-- Checkout depends on catalog-service and inventory-service being up. If either is down, the shopper gets 503 and can retry with the same key.
+- Checkout depends on catalog-service and inventory-service being up. If either is down, or the login server gives order-service no token, the shopper gets 503 and can retry with the same key.
 - Without payment-service, every local order is cancelled after 15 minutes. That is the intended behavior until Klarna test mode is in place.
 - A Keycloak realm that predates the `order-service` client needs it added (admin console or `kcadm.sh`), or a reset with `docker compose down -v`.

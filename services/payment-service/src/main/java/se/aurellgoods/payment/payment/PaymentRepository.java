@@ -22,7 +22,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> lockById(UUID id);
 
     /**
-     * Every payment that can still move, oldest first. No limit: the oldest ones stay open for up to 15 minutes, so a
+     * Every payment that can still move, oldest first. No limit: the oldest ones stay open for up to 14 minutes, so a
      * limited list would hide newer payments behind them.
      */
     @Query(value = """

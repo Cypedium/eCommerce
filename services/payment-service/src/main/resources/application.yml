@@ -45,7 +45,7 @@ platform:
 payment:
   provider: ${PAYMENT_PROVIDER:klarna}
   public-base-url: ${PAYMENT_PUBLIC_URL:http://localhost:8104}
-  timeout: ${PAYMENT_TIMEOUT:15m}        # CLAUDE.md §6
+  timeout: ${PAYMENT_TIMEOUT:14m}        # below SAGA_TIMEOUT and RESERVATION_TTL (15m), ADR 0011
   sweep-interval: ${PAYMENT_SWEEP_INTERVAL:10s}
   workers: ${PAYMENT_WORKERS:4}
   sweep-workers: ${PAYMENT_SWEEP_WORKERS:2}

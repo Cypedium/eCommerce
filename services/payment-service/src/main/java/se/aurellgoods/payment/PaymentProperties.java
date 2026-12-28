@@ -9,7 +9,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * @param provider      {@code klarna} (Klarna Playground in test mode) or {@code simulator} (local approve/decline page)
  * @param publicBaseUrl where browsers and Klarna reach this service: the status callback and the simulator page
- * @param timeout       a payment not authorized within this time fails (CLAUDE.md §6: 15 minutes)
+ * @param timeout       a payment not authorized within this time fails; shorter than order-service's saga timeout and
+ *                      inventory-service's reservation (15 minutes), so payment.authorized reaches them in time
  * @param vatRate       Swedish VAT in basis points (2500 = 25%), included in every price; Klarna needs it per line
  * @param workers       threads that call the provider for new saga events, per pod
  * @param sweepWorkers  threads that call the provider for the sweep job, per pod
@@ -19,7 +20,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record PaymentProperties(
         @DefaultValue("klarna") String provider,
         @DefaultValue("http://localhost:8104") URI publicBaseUrl,
-        @DefaultValue("15m") Duration timeout,
+        @DefaultValue("14m") Duration timeout,
         @DefaultValue("2500") int vatRate,
         @DefaultValue("4") int workers,
         @DefaultValue("2") int sweepWorkers,

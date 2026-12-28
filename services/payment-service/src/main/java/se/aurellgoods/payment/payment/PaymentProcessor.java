@@ -22,7 +22,8 @@ import se.aurellgoods.payment.provider.ProviderException;
  * <pre>PENDING → AWAITING_SHOPPER → AUTHORIZED → CAPTURED, or FAILED</pre>
  * Provider calls happen under the row lock, so two pods never capture twice; state and event commit together.
  * The authorization commits before the capture starts: whatever happens to the capture, the payment stays AUTHORIZED,
- * which never expires, and the capture is repeated with the same idempotency key.
+ * which never expires, and the capture is repeated with the same idempotency key. payment.authorized commits with it
+ * and stops the other services' timers, so a slow capture does not get the order cancelled.
  * A provider that is unavailable leaves the payment where it is, and the sweep job tries again.
  */
 @Slf4j
@@ -94,6 +95,7 @@ public class PaymentProcessor {
                 PaymentProvider.Authorization authorization = provider.authorize(state.authorizationToken(), payment);
                 if (authorization.accepted()) {
                     payment.authorize(authorization.providerOrderId(), now());
+                    events.authorized(payment);
                 } else {
                     provider.cancel(authorization.providerOrderId());
                     fail(payment, FailureReason.REJECTED);
@@ -149,7 +151,8 @@ public class PaymentProcessor {
     /**
      * Only a payment the shopper has not approved yet can expire; an authorized one is captured when stock allows. The
      * deadline counts from the order's placedAt, as order-service's saga timeout does, so a replayed or late order.placed
-     * never opens a fresh payment window.
+     * never opens a fresh payment window. It is a minute shorter than that timeout, so that payment.authorized arrives
+     * before the order is cancelled.
      */
     private boolean failIfExpired(Payment payment) {
         boolean waiting = payment.getStatus() == PaymentStatus.PENDING

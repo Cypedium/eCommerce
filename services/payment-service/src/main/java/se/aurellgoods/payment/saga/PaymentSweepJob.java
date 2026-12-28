@@ -10,7 +10,7 @@ import se.aurellgoods.payment.payment.PaymentWorkers;
 
 /**
  * Moves every open payment along: retries the provider after an outage, asks Klarna for sessions whose callback never
- * arrived (Klarna cannot reach localhost), captures once stock is reserved, and fails payments after 15 minutes.
+ * arrived (Klarna cannot reach localhost), captures once stock is reserved, and fails payments after 14 minutes.
  */
 @Component
 @RequiredArgsConstructor

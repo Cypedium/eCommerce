@@ -3,6 +3,7 @@ package se.aurellgoods.payment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 
 import java.net.URI;
@@ -128,6 +129,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
         KLARNA.shopper(sessionId(orderId), "COMPLETED");
         assertThat(callback(orderId).getStatusCode().value()).isEqualTo(204);
         assertThat(status(orderId)).as("waits for inventory.stock-reserved").isEqualTo("AUTHORIZED");
+        assertThat(outbox("payment.authorized", orderId)).as("before the capture").hasSize(1);
 
         stockReserved(orderId);
         awaitStatus(orderId, "CAPTURED");
@@ -139,6 +141,8 @@ class KlarnaPaymentIT extends PaymentITSupport {
                 .filter(c -> c.path().endsWith("/captures") && ("capture-" + paymentId).equals(c.idempotencyKey())))
                 .singleElement().satisfies(c -> assertThat(c.json().path("captured_amount").asLong()).isEqualTo(78_200));
         assertThat(KLARNA.calls("POST", "/payments/v1/authorizations/auth-" + sessionId(orderId))).hasSize(1);
+        assertThat(outbox("payment.authorized", orderId)).as("once").singleElement().satisfies(event -> assertThat(event)
+                .contains("\"orderId\":\"" + orderId + "\"", "\"paymentId\":\"" + paymentId + "\"", "\"authorizedAt\":\""));
         assertThat(outbox("payment.captured", orderId)).singleElement().satisfies(event -> assertThat(event)
                 .contains("\"orderId\":\"" + orderId + "\"", "\"paymentId\":\"" + paymentId + "\"", "\"amount\":78200"));
         assertThat(body(call(HttpMethod.GET, "/v1/payments/" + orderId, "anna")).has("nextAction")).isFalse();
@@ -248,6 +252,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
 
         assertThat(status(orderId)).isEqualTo("FAILED");
         assertThat(outbox("payment.failed", orderId)).singleElement().satisfies(e -> assertThat(e).contains("REJECTED"));
+        assertThat(outbox("payment.authorized", orderId)).isEmpty();
         assertThat(KLARNA.calls("POST", "/ordermanagement/v1/orders/").stream().filter(c -> c.path().endsWith("/cancel")))
                 .isNotEmpty();
     }
@@ -276,11 +281,11 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void unpaidPaymentsExpireAndLateApprovalsAreNotUsed() throws InterruptedException {
+    void unpaidPaymentsExpireBeforeTheOrderDoesAndLateApprovalsAreNotUsed() throws InterruptedException {
         UUID orderId = UUID.randomUUID();
         placeOrder(orderId, "anna-sub");
         awaitStatus(orderId, "AWAITING_SHOPPER");
-        jdbc.update("update payment set order_placed_at = now() - interval '16 minutes' where order_id = ?", orderId);
+        jdbc.update("update payment set order_placed_at = now() - interval '14 minutes 5 seconds' where order_id = ?", orderId);
         KLARNA.shopper(sessionId(orderId), "COMPLETED");
 
         sweep.sweep();
@@ -288,6 +293,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
         assertThat(status(orderId)).isEqualTo("FAILED");
         assertThat(outbox("payment.failed", orderId)).singleElement().satisfies(e -> assertThat(e).contains("EXPIRED"));
         assertThat(KLARNA.calls("POST", "/payments/v1/authorizations/auth-" + sessionId(orderId))).isEmpty();
+        assertThat(outbox("payment.authorized", orderId)).isEmpty();
     }
 
     @Test
@@ -328,7 +334,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     void aCrashAfterTheCaptureNeverExpiresAPaidOrder() throws InterruptedException {
         UUID orderId = approvedWithStock();
         doThrow(new IllegalStateException("pod died")).doCallRealMethod()
-                .when(outbox).publish(any(), any(), any(), any());
+                .when(outbox).publish(eq("payment.captured"), any(), any(), any());
 
         assertThatThrownBy(() -> processor.advance(paymentId(orderId))).hasMessage("pod died");
         assertThat(status(orderId)).as("the authorization is kept").isEqualTo("AUTHORIZED");

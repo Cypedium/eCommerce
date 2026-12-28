@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -118,7 +120,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void approvalAndStockReservationCaptureOnce() {
+    void approvalAndStockReservationCaptureOnce() throws InterruptedException {
         UUID orderId = UUID.randomUUID();
         placeOrder(orderId, "anna-sub");
         awaitStatus(orderId, "AWAITING_SHOPPER");
@@ -143,7 +145,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void sweepFindsApprovalsWithoutCallbackEvenWhenStockCameFirst() {
+    void sweepFindsApprovalsWithoutCallbackEvenWhenStockCameFirst() throws InterruptedException {
         UUID orderId = UUID.randomUUID();
         stockReserved(orderId);
         await(() -> Boolean.TRUE.equals(jdbc.queryForObject(
@@ -158,7 +160,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void sweepReachesPaymentsBehindManyOlderOpenOnes() {
+    void sweepReachesPaymentsBehindManyOlderOpenOnes() throws InterruptedException {
         UUID orderId = approvedWithStock();
         abandonedOlderPayments(100);
         try {
@@ -168,6 +170,23 @@ class KlarnaPaymentIT extends PaymentITSupport {
         }
 
         assertCapturedOnce(orderId);
+    }
+
+    /** More orders than workers, so that some of them wait in the queue. */
+    @Test
+    void aHangingKlarnaDoesNotHoldUpNewOrders() throws InterruptedException {
+        List<UUID> orders = Stream.generate(UUID::randomUUID).limit(8).toList();
+        KLARNA.answers = new CountDownLatch(1);
+        try {
+            orders.forEach(orderId -> placeOrder(orderId, "anna-sub"));
+            await(() -> orders.stream().allMatch(orderId -> "PENDING".equals(status(orderId))), "all payments recorded");
+            assertThat(call(HttpMethod.GET, "/v1/payments/" + orders.getLast(), "anna").getStatusCode().value()).isEqualTo(200);
+        } finally {
+            KLARNA.answers.countDown();
+        }
+
+        sweep.sweep(); // for a call that ran into the read timeout
+        orders.forEach(orderId -> awaitStatus(orderId, "AWAITING_SHOPPER"));
     }
 
     @Test
@@ -234,7 +253,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void klarnaOutagesAreRetriedAndRefusalsFail() {
+    void klarnaOutagesAreRetriedAndRefusalsFail() throws InterruptedException {
         UUID orderId = UUID.randomUUID();
         KLARNA.down.set(true);
         try {
@@ -247,7 +266,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
             KLARNA.down.set(false);
         }
         sweep.sweep();
-        assertThat(status(orderId)).isEqualTo("AWAITING_SHOPPER");
+        awaitStatus(orderId, "AWAITING_SHOPPER");
 
         UUID refused = UUID.randomUUID();
         KLARNA.rejectNext.set(true);
@@ -257,7 +276,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
-    void unpaidPaymentsExpireAndLateApprovalsAreNotUsed() {
+    void unpaidPaymentsExpireAndLateApprovalsAreNotUsed() throws InterruptedException {
         UUID orderId = UUID.randomUUID();
         placeOrder(orderId, "anna-sub");
         awaitStatus(orderId, "AWAITING_SHOPPER");
@@ -298,6 +317,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
         UUID marker = UUID.randomUUID();
         placeOrder(marker, "anna-sub");
         awaitStatus(marker, "AWAITING_SHOPPER");
+        awaitStatus(orderId, "AWAITING_SHOPPER"); // handled in parallel with the marker
 
         assertThat(jdbc.queryForObject("select count(*) from payment where order_id = ?", Integer.class, orderId)).isEqualTo(1);
         assertThat(status(wrongTotal)).isNull();
@@ -305,7 +325,7 @@ class KlarnaPaymentIT extends PaymentITSupport {
 
     /** The pod dies after Klarna took the money, before the commit; the retry comes after the payment deadline. */
     @Test
-    void aCrashAfterTheCaptureNeverExpiresAPaidOrder() {
+    void aCrashAfterTheCaptureNeverExpiresAPaidOrder() throws InterruptedException {
         UUID orderId = approvedWithStock();
         doThrow(new IllegalStateException("pod died")).doCallRealMethod()
                 .when(outbox).publish(any(), any(), any(), any());

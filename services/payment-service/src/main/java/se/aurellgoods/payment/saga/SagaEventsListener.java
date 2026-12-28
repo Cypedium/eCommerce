@@ -14,15 +14,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import se.aurellgoods.payment.payment.PaymentCreator;
 import se.aurellgoods.payment.payment.PaymentLine;
-import se.aurellgoods.payment.payment.PaymentProcessor;
 import se.aurellgoods.payment.payment.PaymentRepository;
+import se.aurellgoods.payment.payment.PaymentWorkers;
 import se.aurellgoods.platform.messaging.EventHeaders;
 import se.aurellgoods.platform.messaging.IdempotentConsumer;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The saga's triggers (CLAUDE.md §6): order.placed starts the payment, inventory.stock-reserved allows the capture.
- * The event is recorded in one transaction; the provider is called afterwards, in its own, by the processor.
+ * The event is recorded in one transaction; the provider is called afterwards by {@link PaymentWorkers}, so a slow
+ * provider never holds up the next event.
  */
 @Slf4j
 @Component
@@ -32,7 +33,7 @@ public class SagaEventsListener {
     static final int MAX_LINES = 100;
 
     private final PaymentCreator creator;
-    private final PaymentProcessor processor;
+    private final PaymentWorkers workers;
     private final PaymentRepository payments;
     private final IdempotentConsumer idempotentConsumer;
     private final TransactionTemplate transaction;
@@ -74,7 +75,7 @@ public class SagaEventsListener {
             return created[0];
         });
         if (paymentId != null) {
-            advance(paymentId);
+            workers.advanceSoon(paymentId);
         }
     }
 
@@ -91,16 +92,7 @@ public class SagaEventsListener {
         }
         transaction.executeWithoutResult(status ->
                 idempotentConsumer.runOnce("payment-service.stock-reserved", eventId, () -> creator.stockReserved(orderId)));
-        payments.findByOrderId(orderId).ifPresent(payment -> advance(payment.getId()));
-    }
-
-    /** The event is recorded; if the provider step fails now, the sweep job retries it. */
-    private void advance(UUID paymentId) {
-        try {
-            processor.advance(paymentId);
-        } catch (RuntimeException e) {
-            log.warn("Payment {} not advanced yet: {}", paymentId, e.getClass().getSimpleName());
-        }
+        payments.findByOrderId(orderId).ifPresent(payment -> workers.advanceSoon(payment.getId()));
     }
 
     /** order.placed must match its contract, and its total must equal its lines: Klarna checks the sums too. */

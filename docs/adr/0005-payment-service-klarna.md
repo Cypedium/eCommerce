@@ -27,12 +27,14 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - `platform.security.public-paths` in platform-starter makes such paths token-free explicitly. Only payment-service uses it.
 4. **A sweep job, not only callbacks.**
    - Every 10 s each open payment is advanced, with no limit per run (fixed 2026-12-28; before, only the 100 oldest were, so abandoned checkouts could hide newer payments).
-   - A run handles one payment at a time, and the next run starts 10 s after it ends. Many open payments or a slow Klarna therefore make a run longer.
+   - A run handles two payments at a time per pod (configurable), and the next run starts 10 s after it ends. Many open payments or a slow Klarna therefore make a run longer.
    - That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`.
    - Which Klarna errors are retried (changed 2026-12-28; before, every 4xx failed the payment):
      - 5xx, timeouts, 401, 408 and 429 are retried. They say nothing about the payment itself.
      - Any other 4xx fails the payment as `ERROR`, except on capture.
      - After a refused capture, payment-service reads the Klarna order first, because an earlier attempt may have gone through without its answer arriving. If the amount is captured, the payment is `CAPTURED`. If not, it is cancelled and fails as `ERROR`. If Klarna cannot say, the payment stays `AUTHORIZED` and is tried again.
+   - The Kafka listeners do not wait for Klarna either (changed 2026-12-28). They commit the event and hand the payment to a bounded pool of four workers per pod. A slow Klarna used to block the partition, so later orders got no payment and could expire. Work the pool drops is found by the sweep, because the payment is already in the database.
+   - Events and the sweep have separate pools, so a long sweep never delays new orders.
 5. **Capture needs both the authorization and the stock reservation, in either order.**
    - The two arrive independently: the shopper's approval through Klarna, `inventory.stock-reserved` through Kafka.
    - Whichever comes second triggers the capture. A row lock per payment keeps it single.

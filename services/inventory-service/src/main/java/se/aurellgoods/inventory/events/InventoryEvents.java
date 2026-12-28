@@ -39,9 +39,10 @@ public class InventoryEvents {
     record ReservationFailed(String orderId, String reason, List<ShortageView> shortages) {
     }
 
+    /** The stock row's own time, not this pod's clock: it always increases, so the newest level wins in the catalog. */
     public void stockChanged(Stock stock) {
         outbox.publish(STOCK_CHANGED, stock.getProductId(), "StockChanged",
-                new StockChanged(stock.getProductId(), Math.max(0, stock.available())));
+                new StockChanged(stock.getProductId(), Math.max(0, stock.available())), stock.getUpdatedAt());
     }
 
     public void stockReserved(Reservation reservation) {

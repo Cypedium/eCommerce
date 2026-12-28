@@ -62,6 +62,7 @@ The service publishes through the platform outbox in the same transaction as the
 
 - **Duplicates** are skipped by `event-id` (platform `IdempotentConsumer`).
 - **Malformed events** are logged without their payload and skipped.
+- **`occurred-at` of `inventory.stock-changed`** is the stock row's `updated_at`, which increases with every change even if the pods' clocks differ. catalog-service uses it to keep the newest level.
 
 ## Data
 

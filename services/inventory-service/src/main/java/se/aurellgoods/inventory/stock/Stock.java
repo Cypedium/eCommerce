@@ -1,6 +1,7 @@
 package se.aurellgoods.inventory.stock;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,6 +28,7 @@ public class Stock {
 
     private int reserved;
 
+    /** Increases with every change, whatever the pods' clocks say: catalog-service keeps the level with the latest one. */
     @Column(name = "updated_at")
     private Instant updatedAt;
 
@@ -40,12 +42,12 @@ public class Stock {
             throw new IllegalStateException("Not enough stock for " + productId);
         }
         reserved += quantity;
-        updatedAt = now;
+        touch(now);
     }
 
     void release(int quantity, Instant now) {
         reserved -= Math.min(quantity, reserved);
-        updatedAt = now;
+        touch(now);
     }
 
     /** Reserved units are sold: they leave the shelf and the reservation. Available does not change. */
@@ -53,7 +55,7 @@ public class Stock {
         int fromReserved = Math.min(quantity, reserved);
         reserved -= fromReserved;
         onHand -= quantity;
-        updatedAt = now;
+        touch(now);
     }
 
     /** Sells units that were not reserved (their reservation expired before the payment was captured). */
@@ -62,7 +64,7 @@ public class Stock {
             throw new IllegalStateException("Not enough stock for " + productId);
         }
         onHand -= quantity;
-        updatedAt = now;
+        touch(now);
     }
 
     void setOnHand(int onHand, Instant now) {
@@ -70,6 +72,13 @@ public class Stock {
             throw new StockConflictException(productId, onHand, reserved);
         }
         this.onHand = onHand;
-        updatedAt = now;
+        touch(now);
+    }
+
+    /** In microseconds, as the database stores it. The row is locked, so its last value is known. */
+    private void touch(Instant now) {
+        Instant time = now.truncatedTo(ChronoUnit.MICROS);
+        Instant earliest = updatedAt == null ? time : updatedAt.plus(1, ChronoUnit.MICROS);
+        updatedAt = time.isBefore(earliest) ? earliest : time;
     }
 }

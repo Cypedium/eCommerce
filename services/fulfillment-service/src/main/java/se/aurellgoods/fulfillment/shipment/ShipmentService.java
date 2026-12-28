@@ -27,10 +27,13 @@ public class ShipmentService {
     private final FulfillmentEvents events;
     private final Clock clock;
 
-    /** False if the order already shipped. Links that are not https are dropped. */
+    /**
+     * False if the order already shipped. The pick job is locked first, so of two concurrent results only one ships the
+     * order. Links that are not https are dropped.
+     */
     @Transactional
     public boolean labelBooked(UUID orderId, String carrier, String trackingNumber, String trackingUrl, String labelUrl) {
-        PickJob job = jobs.findByOrderId(orderId).orElseThrow(() -> new PermanentFailure("no pick job for the order"));
+        PickJob job = jobs.lockByOrderId(orderId).orElseThrow(() -> new PermanentFailure("no pick job for the order"));
         if (job.getStatus() != PickJobStatus.PACKED) {
             throw new PermanentFailure("the order is not packed");
         }

@@ -1,7 +1,7 @@
 // inventory-service gRPC API (v1). Called only by order-service on the checkout path (CLAUDE.md §5).
 // Every call needs a client-credentials JWT with scope "inventory.reserve" in the "authorization" metadata
 // ("Bearer <token>"). Missing/invalid token -> UNAUTHENTICATED, wrong scope -> PERMISSION_DENIED,
-// malformed request -> INVALID_ARGUMENT.
+// malformed request -> INVALID_ARGUMENT, order_id cannot be reserved again -> FAILED_PRECONDITION (ReserveStock).
 // Compatibility: add fields with new numbers only; never renumber, retype or remove a field.
 syntax = "proto3";
 
@@ -14,8 +14,11 @@ option java_package = "se.aurellgoods.contracts.inventory.v1";
 option java_outer_classname = "InventoryProto";
 
 service InventoryService {
-  // Reserves every line or none. Idempotent by order_id: repeating a call returns the first result,
-  // whether it reserved or failed. A reservation expires after 15 minutes unless payment is captured.
+  // Reserves every line or none. Idempotent by order_id: repeating a call with the same lines returns the first
+  // result, whether it reserved or failed. A reservation expires after 15 minutes unless payment is captured;
+  // repeating the call while it is active starts the 15 minutes again.
+  // FAILED_PRECONDITION: the order_id was used with other lines, or its reservation is no longer active (expired,
+  // released or paid). Nothing is reserved; use a new order_id.
   rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
 
   // Releases the order's active reservation. Idempotent: released = false if there is nothing to release

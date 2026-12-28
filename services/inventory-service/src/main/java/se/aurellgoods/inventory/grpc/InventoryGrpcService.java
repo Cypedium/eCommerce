@@ -48,10 +48,14 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
             outcome = reservations.reserve(orderId, lines);
         } catch (DataIntegrityViolationException raceOnOrderId) {
             // A concurrent call for the same order won the unique constraint; return its answer.
-            outcome = reservations.outcomeFor(orderId).orElseThrow(() -> raceOnOrderId);
+            outcome = reservations.outcomeFor(orderId, lines).orElseThrow(() -> raceOnOrderId);
         }
-        response.onNext(toResponse(outcome));
-        response.onCompleted();
+        switch (outcome) {
+            case ReserveOutcome.Reserved reserved -> reply(response, toResponse(reserved));
+            case ReserveOutcome.InsufficientStock insufficient -> reply(response, toResponse(insufficient));
+            case ReserveOutcome.Conflict conflict -> response.onError(
+                    Status.FAILED_PRECONDITION.withDescription(conflict.reason()).asRuntimeException());
+        }
     }
 
     @Override
@@ -94,22 +98,26 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
         return value;
     }
 
-    private static ReserveStockResponse toResponse(ReserveOutcome outcome) {
-        return switch (outcome) {
-            case ReserveOutcome.Reserved reserved -> ReserveStockResponse.newBuilder()
-                    .setResult(ReserveStockResponse.Result.RESERVED)
-                    .setReservationId(reserved.reservationId().toString())
-                    .setExpiresAt(Timestamp.newBuilder()
-                            .setSeconds(reserved.expiresAt().getEpochSecond())
-                            .setNanos(reserved.expiresAt().getNano()))
-                    .build();
-            case ReserveOutcome.InsufficientStock insufficient -> {
-                ReserveStockResponse.Builder builder = ReserveStockResponse.newBuilder()
-                        .setResult(ReserveStockResponse.Result.INSUFFICIENT_STOCK);
-                insufficient.shortages().forEach(s -> builder.addShortagesBuilder()
-                        .setProductId(s.getProductId()).setRequested(s.getRequested()).setAvailable(s.getAvailable()));
-                yield builder.build();
-            }
-        };
+    private static void reply(StreamObserver<ReserveStockResponse> response, ReserveStockResponse answer) {
+        response.onNext(answer);
+        response.onCompleted();
+    }
+
+    private static ReserveStockResponse toResponse(ReserveOutcome.Reserved reserved) {
+        return ReserveStockResponse.newBuilder()
+                .setResult(ReserveStockResponse.Result.RESERVED)
+                .setReservationId(reserved.reservationId().toString())
+                .setExpiresAt(Timestamp.newBuilder()
+                        .setSeconds(reserved.expiresAt().getEpochSecond())
+                        .setNanos(reserved.expiresAt().getNano()))
+                .build();
+    }
+
+    private static ReserveStockResponse toResponse(ReserveOutcome.InsufficientStock insufficient) {
+        ReserveStockResponse.Builder builder = ReserveStockResponse.newBuilder()
+                .setResult(ReserveStockResponse.Result.INSUFFICIENT_STOCK);
+        insufficient.shortages().forEach(s -> builder.addShortagesBuilder()
+                .setProductId(s.getProductId()).setRequested(s.getRequested()).setAvailable(s.getAvailable()));
+        return builder.build();
     }
 }

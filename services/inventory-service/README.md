@@ -15,7 +15,8 @@ Contract: [libs/contracts/grpc/inventory.v1.proto](../../libs/contracts/grpc/inv
   - No token or an invalid token gives `UNAUTHENTICATED`.
   - A token without the scope gives `PERMISSION_DENIED`.
   - The scope applies to every service on the port, including gRPC reflection and health.
-- **Idempotent by `order_id`:** a retried `ReserveStock` returns the first answer, `RESERVED` or `INSUFFICIENT_STOCK`, with the same `reservation_id`. It does not check stock again. To try again with new contents, order-service uses a new order ID.
+- **Idempotent by `order_id`:** a retried `ReserveStock` returns the first answer, `RESERVED` or `INSUFFICIENT_STOCK`, with the same `reservation_id`. It does not check stock again. While the reservation is active, a retry gives it a full 15 minutes again.
+- **`FAILED_PRECONDITION`** if the order ID was used with other lines, or its reservation has expired, been released or been paid. Nothing is reserved. order-service then needs a new order ID.
 - **Validation:** `INVALID_ARGUMENT` for blank IDs or IDs over 64 characters, more than 100 lines, a quantity outside 1–999, or a reason over 200 characters.
 - **Concurrency:** stock rows are locked in product-ID order (`SELECT … FOR UPDATE`), so two shoppers buying the last unit cannot both get it, and concurrent orders cannot deadlock.
 
@@ -99,7 +100,7 @@ The admin endpoint works with an admin user's token from the `shop` realm. The r
 **`InventoryServiceIT`** runs Postgres 19 and Kafka 4.4 via Testcontainers, with the real migrations. Hibernate validates the mapping at startup. The test calls gRPC over a real channel and the admin API over HTTP, and checks:
 
 - token and scope rules for gRPC and REST
-- all-or-nothing reservations and idempotent retries
+- all-or-nothing reservations and idempotent retries, including renewed, ended and changed reservations
 - eight shoppers racing for the last unit
 - release and expiry
 - `payment.captured` and `payment.failed` from Kafka, including late, duplicate and malformed events

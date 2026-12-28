@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.apache.kafka.clients.admin.Admin;
@@ -313,6 +314,77 @@ class OrderServiceIT {
         assertThat(first.path("customerEmail").asString()).as("no email claim: the address's").isEqualTo("anna@example.com");
         assertThat(checkout("anna", key, address()).getStatusCode().value())
                 .as("the same key from another shopper is a different order").isEqualTo(400);
+    }
+
+    @Test
+    void aRetryAfterALostReservationAnswerCreatesTheOrder() {
+        String mug = product("Mug", 12_900, 5);
+        add("bertil", mug, 1);
+        UUID key = UUID.randomUUID();
+        FAKES.loseNextAnswer.set(true);
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(503);
+
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(201);
+
+        assertThat(FAKES.stock.get(mug)).as("reserved once").isEqualTo(4);
+    }
+
+    @Test
+    void aRetryWithAnotherCartNeedsANewKey() {
+        String mug = product("Mug", 12_900, 10);
+        add("bertil", mug, 1);
+        UUID key = UUID.randomUUID();
+        FAKES.loseNextAnswer.set(true);
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(503);
+        add("bertil", mug, 4);
+
+        assertRetryConflicts(key, 5);
+
+        JsonNode order = body(checkout("bertil", UUID.randomUUID(), address())).path("order");
+        assertThat(order.path("lines").get(0).path("quantity").asInt()).isEqualTo(5);
+    }
+
+    @Test
+    void aRetryAfterTheReservationExpiredNeedsANewKey() {
+        String mug = product("Mug", 12_900, 10);
+        add("bertil", mug, 1);
+        UUID key = UUID.randomUUID();
+        FAKES.loseNextAnswer.set(true);
+        assertThat(checkout("bertil", key, address()).getStatusCode().value()).isEqualTo(503);
+        FAKES.expiredOrders.add(FAKES.reserveCalls.getLast().getOrderId());
+
+        assertRetryConflicts(key, 1);
+
+        assertThat(checkout("bertil", UUID.randomUUID(), address()).getStatusCode().value()).isEqualTo(201);
+    }
+
+    /** The first request is overtaken by a second one with the same key and a bigger cart. */
+    @Test
+    void aConflictReturnsTheOrderAParallelRequestCreated() {
+        String mug = product("Mug", 12_900, 10);
+        add("bertil", mug, 1);
+        UUID key = UUID.randomUUID();
+        AtomicReference<ResponseEntity<String>> parallel = new AtomicReference<>();
+        FAKES.beforeNextReserve.set(() -> {
+            add("bertil", mug, 1);
+            parallel.set(checkout("bertil", key, address()));
+        });
+
+        ResponseEntity<String> overtaken = checkout("bertil", key, address());
+
+        assertThat(parallel.get().getStatusCode().value()).isEqualTo(201);
+        assertThat(overtaken.getStatusCode().value()).isEqualTo(201);
+        assertThat(body(overtaken).path("order").path("id").asString())
+                .isEqualTo(body(parallel.get()).path("order").path("id").asString());
+    }
+
+    private void assertRetryConflicts(UUID key, int itemsKept) {
+        ResponseEntity<String> retry = checkout("bertil", key, address());
+        assertThat(retry.getStatusCode().value()).isEqualTo(409);
+        assertThat(body(retry).path("detail").asString()).contains("Check your cart");
+        assertThat(jdbc.queryForObject("select count(*) from orders where id = ?::uuid", Integer.class,
+                FAKES.reserveCalls.getLast().getOrderId())).isZero();
+        assertThat(body(call(HttpMethod.GET, "/v1/cart", "bertil", null)).path("itemCount").asInt()).isEqualTo(itemsKept);
     }
 
     @Test

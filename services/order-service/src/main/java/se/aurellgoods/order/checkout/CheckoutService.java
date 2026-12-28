@@ -35,7 +35,8 @@ import se.aurellgoods.order.order.ShippingAddress;
  * POST /v1/checkout (ORD-1): the cart becomes an order with its stock reserved, or nothing happens.
  *
  * <p>The order ID is derived from the shopper and the Idempotency-Key, so a retried request finds the order it
- * created, and inventory-service (idempotent by order ID) returns its first answer too (ADR 0004).
+ * created, and inventory-service (idempotent by order ID) returns its first answer too (ADR 0004). If there is no
+ * order yet and the first attempt's reservation has ended or holds another cart, the shopper gets a 409.
  */
 @Slf4j
 @Service
@@ -77,7 +78,15 @@ public class CheckoutService {
 
         SortedMap<String, Integer> quantities = new TreeMap<>();
         lines.forEach(line -> quantities.merge(line.productId(), line.quantity(), Integer::sum));
-        InventoryClient.Reservation reservation = inventory.reserve(orderId, quantities);
+        InventoryClient.Reservation reservation;
+        try {
+            reservation = inventory.reserve(orderId, quantities);
+        } catch (ReservationConflictException e) {
+            // Unless the same request, sent twice at once, created the order in the meantime.
+            log.info("Checkout {} cannot reuse its earlier reservation", orderId);
+            return queries.customerOrder(customerId, orderId).orElseThrow(() -> problem(HttpStatus.CONFLICT,
+                    "Your cart has changed or your items are no longer held. Check your cart and place the order again."));
+        }
         if (!reservation.reserved()) {
             ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                     "Not enough stock for one or more products.");

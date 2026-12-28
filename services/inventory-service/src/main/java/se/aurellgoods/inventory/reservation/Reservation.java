@@ -90,6 +90,15 @@ public class Reservation {
         return map;
     }
 
+    boolean isActive() {
+        return status == ReservationStatus.RESERVED;
+    }
+
+    void renew(Instant expiresAt, Instant now) {
+        this.expiresAt = expiresAt;
+        this.updatedAt = now;
+    }
+
     void moveTo(ReservationStatus next, String reason, Instant now) {
         this.status = next;
         this.reason = reason;

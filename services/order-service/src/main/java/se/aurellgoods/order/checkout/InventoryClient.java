@@ -6,6 +6,7 @@ import java.util.SortedMap;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +37,11 @@ public class InventoryClient {
     public record Reservation(boolean reserved, List<Shortage> shortages) {
     }
 
-    /** Idempotent by order ID: inventory-service returns its first answer again. */
+    /**
+     * Idempotent by order ID: inventory-service returns its first answer again.
+     *
+     * @throws ReservationConflictException if the order ID's reservation has ended or holds other lines
+     */
     public Reservation reserve(UUID orderId, SortedMap<String, Integer> quantities) {
         ReserveStockRequest.Builder request = ReserveStockRequest.newBuilder().setOrderId(orderId.toString());
         quantities.forEach((productId, quantity) ->
@@ -45,6 +50,9 @@ public class InventoryClient {
         try {
             response = stub().reserveStock(request.build());
         } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION) {
+                throw new ReservationConflictException(e);
+            }
             log.warn("ReserveStock for order {} failed: {}", orderId, e.getStatus().getCode());
             throw new DependencyUnavailableException("inventory-service", e);
         }

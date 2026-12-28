@@ -212,6 +212,63 @@ class InventoryServiceIT {
     }
 
     @Test
+    void aRetryRenewsAnActiveReservation() {
+        String a = product(10);
+        String order = orderId();
+        grpc("order-service").reserveStock(reserve(order, line(a, 2)));
+        jdbc.update("update reservation set expires_at = now() + interval '1 minute' where order_id = ?", order);
+
+        ReserveStockResponse retry = grpc("order-service").reserveStock(reserve(order, line(a, 2)));
+
+        assertThat(Instant.ofEpochSecond(retry.getExpiresAt().getSeconds())).isAfter(Instant.now().plus(Duration.ofMinutes(14)));
+        assertThat(jdbc.queryForObject("select expires_at > now() + interval '14 minutes' from reservation where order_id = ?",
+                Boolean.class, order)).isTrue();
+        assertThat(stock(a)).as("reserved once").containsExactly(10, 2);
+    }
+
+    @Test
+    void aRetryIsRefusedOnceTheReservationHasEnded() {
+        String a = product(10);
+        String expired = orderId();
+        String released = orderId();
+        grpc("order-service").reserveStock(reserve(expired, line(a, 2)));
+        grpc("order-service").reserveStock(reserve(released, line(a, 3)));
+        jdbc.update("update reservation set expires_at = now() - interval '1 minute' where order_id = ?", expired);
+        expiryJob.releaseExpired();
+        grpc("order-service").releaseStock(release(released));
+
+        for (ReserveStockRequest retry : List.of(reserve(expired, line(a, 2)), reserve(released, line(a, 3)))) {
+            assertRefused(retry);
+        }
+
+        assertThat(stock(a)).containsExactly(10, 0);
+    }
+
+    @Test
+    void aRetryWithOtherLinesIsRefused() {
+        String a = product(10);
+        String b = product(10);
+        String reserved = orderId();
+        String failed = orderId();
+        grpc("order-service").reserveStock(reserve(reserved, line(a, 1)));
+        grpc("order-service").reserveStock(reserve(failed, line(b, 11)));
+
+        for (ReserveStockRequest retry : List.of(reserve(reserved, line(a, 5)), reserve(reserved, line(b, 1)),
+                reserve(reserved, line(a, 1), line(b, 1)), reserve(failed, line(b, 1)))) {
+            assertRefused(retry);
+        }
+
+        assertThat(stock(a)).as("the first reservation is untouched").containsExactly(10, 1);
+        assertThat(stock(b)).containsExactly(10, 0);
+    }
+
+    private void assertRefused(ReserveStockRequest request) {
+        assertThatThrownBy(() -> grpc("order-service").reserveStock(request))
+                .isInstanceOfSatisfying(StatusRuntimeException.class,
+                        e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION));
+    }
+
+    @Test
     void insufficientStockReservesNothingAndIsRemembered() {
         String a = product(10);
         String b = product(1);
@@ -228,7 +285,7 @@ class InventoryServiceIT {
                 .satisfies(p -> assertThat(p).contains("INSUFFICIENT_STOCK", b));
 
         setStock(b, 50);
-        assertThat(grpc("order-service").reserveStock(reserve(order, line(a, 2), line(b, 3))).getResult())
+        assertThat(grpc("order-service").reserveStock(reserve(order, line(a, 2), line(b, 3), line("never-stocked", 1))).getResult())
                 .as("a retry returns the first answer").isEqualTo(ReserveStockResponse.Result.INSUFFICIENT_STOCK);
     }
 

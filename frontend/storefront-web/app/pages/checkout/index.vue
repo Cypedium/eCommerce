@@ -9,6 +9,7 @@ import {
 } from "@shop/shared";
 import { useCartStore } from "../../stores/cart";
 import { useSessionStore } from "../../stores/session";
+import { createCheckoutAttempt } from "../../utils/checkout-attempt";
 import { errorMessage, errorStatus } from "../../utils/errors";
 
 definePageMeta({ middleware: "auth" });
@@ -17,8 +18,7 @@ useSeoMeta({ title: "Checkout", robots: "noindex" });
 const cart = useCartStore();
 const session = useSessionStore();
 
-// One key per checkout attempt: a double click or a retry after a timeout cannot create two orders.
-const idempotencyKey = crypto.randomUUID();
+const attempt = createCheckoutAttempt();
 
 const address = reactive<ShippingAddress>({
   fullName: session.user?.name ?? "",
@@ -56,7 +56,7 @@ const placeOrder = async () => {
   try {
     const result = await $fetch<CheckoutResult>("/api/checkout", {
       method: "POST",
-      body: { idempotencyKey, shippingAddress: { ...address, phone: address.phone || undefined } } satisfies CheckoutRequest,
+      body: { idempotencyKey: attempt.key(), shippingAddress: { ...address, phone: address.phone || undefined } } satisfies CheckoutRequest,
     });
     cart.clear();
     if (result.nextAction?.type === "redirect") {
@@ -66,6 +66,8 @@ const placeOrder = async () => {
     await navigateTo(`/orders/${result.order.id}?placed=1`);
   } catch (failure) {
     outOfStock.value = errorStatus(failure) === 409;
+    attempt.failed(errorStatus(failure));
+    if (outOfStock.value) void cart.load(); // it may have changed in another tab
     error.value = errorMessage(failure);
     submitting.value = false;
   }

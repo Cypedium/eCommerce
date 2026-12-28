@@ -23,9 +23,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 import se.aurellgoods.fulfillment.messaging.WorkPublisher;
+import se.aurellgoods.fulfillment.shipment.ShipmentService;
 
 /**
  * fulfillment-service without the carrier simulator: payment.captured to pick job (with order-service and catalog
@@ -48,6 +50,12 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
 
     @Autowired
     WorkPublisher publisher;
+
+    @Autowired
+    ShipmentService shipments;
+
+    @Autowired
+    TransactionTemplate transaction;
 
     static {
         try {
@@ -270,6 +278,50 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
         receive("label.result.dlq", "junk-2");
         assertThat(jdbc.queryForObject("select count(*) from shipment where order_id in (?, ?)", Integer.class,
                 notPacked, unknown)).isZero();
+    }
+
+    @Test
+    void concurrentLabelResultsShipTheOrderOnce() {
+        UUID orderId = packedOrder("SO-200014");
+
+        CompletableFuture<Boolean> second = transaction.execute(status -> {
+            assertThat(shipments.labelBooked(orderId, "PostNord", "PN000000014SE", null, null)).isTrue();
+            CompletableFuture<Boolean> waiting = CompletableFuture.supplyAsync(
+                    () -> shipments.labelBooked(orderId, "PostNord", "PN000000015SE", null, null));
+            await(() -> jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class) > 0,
+                    "the second result to wait for the first");
+            return waiting;
+        });
+
+        assertThat(second.join()).as("already shipped").isFalse();
+        assertThat(outbox("fulfillment.shipped", orderId)).singleElement()
+                .satisfies(event -> assertThat(event).contains("PN000000014SE"));
+    }
+
+    // ---- dead letters ----
+
+    @Test
+    void aDeadLetterThatIsMovedBackGetsAllItsAttemptsAgain() {
+        UUID orderId = paidOrder("SO-200016");
+        FAKES.failOrder(orderId.toString(), 3);
+        paymentCaptured(orderId, UUID.randomUUID());
+        Message dead = receive("fulfillment.pick.dlq", orderId.toString());
+
+        FAKES.failOrder(orderId.toString(), 2);
+        rabbit.send("", "fulfillment.pick", dead);
+
+        awaitJob(orderId);
+        assertThat(FAKES.orderCalls(orderId.toString())).as("three attempts, twice").isEqualTo(6);
+    }
+
+    @Test
+    void anOrderThatDoesNotFitTheTableIsDeadLettered() {
+        UUID orderId = paidOrder("SO-longer-than-twenty-characters");
+        paymentCaptured(orderId, UUID.randomUUID());
+
+        assertThat(receive("fulfillment.pick.dlq", orderId.toString()).getMessageProperties().<String>getHeader("x-failure"))
+                .isEqualTo("DataIntegrityViolationException");
+        assertThat(jobStatus(orderId)).isNull();
     }
 
     // ---- missing queues ----

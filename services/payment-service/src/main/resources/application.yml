@@ -10,6 +10,8 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/payments
     username: payments
     password: ${POSTGRES_SERVICE_PASSWORD:}
+    hikari:
+      maximum-pool-size: 15              # every busy payment worker holds one while Klarna answers
   jpa:
     open-in-view: false
     hibernate:
@@ -45,6 +47,8 @@ payment:
   public-base-url: ${PAYMENT_PUBLIC_URL:http://localhost:8104}
   timeout: ${PAYMENT_TIMEOUT:15m}        # CLAUDE.md §6
   sweep-interval: ${PAYMENT_SWEEP_INTERVAL:10s}
+  workers: ${PAYMENT_WORKERS:4}
+  sweep-workers: ${PAYMENT_SWEEP_WORKERS:2}
   vat-rate: 2500
   klarna:
     base-url: ${KLARNA_BASE_URL:https://api.playground.klarna.com}

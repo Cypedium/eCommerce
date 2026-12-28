@@ -1,34 +1,26 @@
 package se.aurellgoods.payment.saga;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import se.aurellgoods.payment.payment.PaymentProcessor;
 import se.aurellgoods.payment.payment.PaymentRepository;
+import se.aurellgoods.payment.payment.PaymentWorkers;
 
 /**
  * Moves every open payment along: retries the provider after an outage, asks Klarna for sessions whose callback never
  * arrived (Klarna cannot reach localhost), captures once stock is reserved, and fails payments after 15 minutes.
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class PaymentSweepJob {
 
     private final PaymentRepository payments;
-    private final PaymentProcessor processor;
+    private final PaymentWorkers workers;
 
     @Scheduled(fixedDelayString = "${payment.sweep-interval:10s}", initialDelayString = "${payment.sweep-interval:10s}")
-    public void sweep() {
-        for (var paymentId : payments.findOpen()) {
-            try {
-                processor.advance(paymentId);
-            } catch (RuntimeException e) {
-                log.warn("Sweeping payment {} failed: {}", paymentId, e.getClass().getSimpleName());
-            }
-        }
+    public void sweep() throws InterruptedException {
+        workers.advanceAll(payments.findOpen());
     }
 }

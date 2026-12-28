@@ -49,8 +49,9 @@ With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged
 - Consumer group `payment-service`. Duplicates are skipped by `event-id`.
 - `order.placed` must match its contract, and its total must equal the sum of its lines. Anything else is logged without its payload and skipped.
 - Events go out through the transactional outbox. Klarna is called outside the transaction that records the event.
+- The listeners never wait for Klarna. They record the event and hand the payment to a small worker pool (`PAYMENT_WORKERS`). If its queue (1,000 payments) is full, or the pod stops, the sweep job picks the payment up.
 
-**Sweep job:** every 10 s, all payments that can still move are advanced, oldest first: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. Every pod runs it; `for update skip locked` shares the work.
+**Sweep job:** every 10 s, all payments that can still move are advanced, oldest first: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. It handles a few payments at a time (`PAYMENT_SWEEP_WORKERS`), on threads of its own so that a long sweep never delays new orders. Every pod runs it; `for update skip locked` shares the work.
 
 ## Providers
 
@@ -92,6 +93,7 @@ The platform tables live in the `platform` schema. Payments store the shopper's 
 | `KLARNA_BASE_URL` | `https://api.playground.klarna.com` | Klarna API. Stay on the Playground. |
 | `KLARNA_USERNAME`, `KLARNA_PASSWORD` | — | Klarna API credentials. Read from the repo's `.env` locally, from Key Vault in Azure. |
 | `PAYMENT_TIMEOUT`, `PAYMENT_SWEEP_INTERVAL` | `15m`, `10s` | How long after the order the shopper may pay; how often the sweep runs |
+| `PAYMENT_WORKERS`, `PAYMENT_SWEEP_WORKERS` | `4`, `2` | Threads per pod that call Klarna for new events and for the sweep. Each busy one holds a database connection, so keep their sum well below the pool size of 15. |
 
 ## Run locally
 
@@ -122,5 +124,7 @@ To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARN
   - a crash after capture, captures with a lost answer, and refused captures
   - expiry from the order's `placedAt`, including late approvals and late `order.placed` events
   - duplicate and malformed events
+  - new orders while Klarna hangs
   - 401 and 403
+- **`PaymentWorkersTest`** covers a full queue, the separate pools and a payment that fails.
 - **`SimulatorPaymentIT`** approves and declines on the local test page.

@@ -11,6 +11,8 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -42,6 +44,8 @@ final class FakeKlarna {
     final List<Call> calls = new CopyOnWriteArrayList<>();
     final Map<String, String> hppStatus = new ConcurrentHashMap<>();
     final Map<String, String> statusCallbacks = new ConcurrentHashMap<>();
+    /** Requests wait for this before they are answered; open unless a test closes it. */
+    volatile CountDownLatch answers = new CountDownLatch(0);
     final AtomicBoolean down = new AtomicBoolean();
     final AtomicBoolean rejectNext = new AtomicBoolean();
     /** Status for the next requests, before anything is done; 0 answers normally. */
@@ -57,6 +61,7 @@ final class FakeKlarna {
     FakeKlarna() throws IOException {
         http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         http.createContext("/", this::handle);
+        http.setExecutor(Executors.newVirtualThreadPerTaskExecutor()); // a held request must not hold the others
         http.start();
     }
 
@@ -87,6 +92,11 @@ final class FakeKlarna {
             return;
         }
         calls.add(new Call(method, path, body, exchange.getRequestHeaders().getFirst("Klarna-Idempotency-Key")));
+        try {
+            answers.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         if (down.get()) {
             respond(exchange, 503, "");
             return;

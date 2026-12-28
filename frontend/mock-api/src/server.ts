@@ -404,10 +404,15 @@ export const createMockApi = (options: MockApiOptions) => {
       return send(res, 200, store.getPaymentFor(customer(req).sub, match[1]!));
     }
 
-    // ---- inventory-service (proposed admin API) ----
+    // ---- inventory-service (admin API) ----
+    if ((match = path.match(/^\/v1\/admin\/stock\/([\w-]+)$/)) && method === "GET") {
+      requireRole(authenticate(req), "admin");
+      return send(res, 200, store.getStock(match[1]!));
+    }
     if ((match = path.match(/^\/v1\/admin\/stock\/([\w-]+)$/)) && method === "PUT") {
       requireRole(authenticate(req), "admin");
-      return send(res, 200, store.setStock(match[1]!, (await readJson(req)).onHand));
+      const body = await readJson(req);
+      return send(res, 200, store.setStock(match[1]!, body.onHand, body.expectedOnHand));
     }
 
     // ---- fulfillment-service ----

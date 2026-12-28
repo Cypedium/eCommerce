@@ -186,6 +186,15 @@ describe("mock store saga", () => {
     expect(status(() => store.setStock("prod-1004", 2))).toBe(409);
     expect(store.setStock("prod-1004", 10)).toEqual({ productId: "prod-1004", onHand: 10, reserved: 3, available: 7 });
   });
+
+  it("refuses to set stock that changed since it was read", () => {
+    const { store } = setup();
+    const { onHand } = store.getStock("prod-1004");
+    store.setStock("prod-1004", onHand + 1);
+    expect(status(() => store.setStock("prod-1004", 10, onHand))).toBe(409);
+    expect(store.getStock("prod-1004").onHand).toBe(onHand + 1);
+    expect(store.setStock("prod-1004", 10, onHand + 1).onHand).toBe(10);
+  });
 });
 
 describe("mock store sales", () => {

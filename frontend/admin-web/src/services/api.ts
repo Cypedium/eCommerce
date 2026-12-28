@@ -46,10 +46,12 @@ export const createApi = (config: AppConfig, http: Http) => {
       update: catalog.updateProduct,
     },
     stock: {
-      set: (productId: string, onHand: number) =>
+      get: (productId: string) => http.request<StockLevel>(v1(`/admin/stock/${encodeURIComponent(productId)}`)),
+      /** Refused with 409 when expectedOnHand, the value the admin saw, is no longer the current one. */
+      set: (productId: string, onHand: number, expectedOnHand: number) =>
         http.request<StockLevel>(v1(`/admin/stock/${encodeURIComponent(productId)}`), {
           method: "PUT",
-          body: JSON.stringify({ onHand }),
+          body: JSON.stringify({ onHand, expectedOnHand }),
         }),
     },
     pickJobs: {

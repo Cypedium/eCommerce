@@ -3,7 +3,7 @@ import type { Category, Product } from "@shop/shared";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useApi, type StockLevel } from "../services/api";
-import { errorMessage } from "../services/http";
+import { ApiError, errorMessage } from "../services/http";
 import {
   activeCredit,
   emptyForm,
@@ -33,6 +33,18 @@ const onHand = ref<number | null>(null);
 const stock = ref<StockLevel | null>(null);
 const stockMessage = ref("");
 const stockError = ref("");
+const stockLoadError = ref("");
+const savingStock = ref(false);
+
+/** On failure the last level stays, so a save based on it is still checked by the service. */
+const loadStock = async (id: string) => {
+  stockLoadError.value = "";
+  try {
+    stock.value = await api.stock.get(id);
+  } catch (error) {
+    stockLoadError.value = errorMessage(error);
+  }
+};
 
 onMounted(async () => {
   try {
@@ -45,6 +57,7 @@ onMounted(async () => {
       }
       Object.assign(form, formFromProduct(product.value));
       slugTouched.value = true;
+      await loadStock(product.value.id);
     }
   } catch (error) {
     failure.value = errorMessage(error);
@@ -76,6 +89,7 @@ const save = async () => {
       await router.replace(`/products/${created.id}`);
       product.value = created;
       message.value = "Product created. Set its stock below.";
+      await loadStock(created.id);
     }
   } catch (error) {
     failure.value = errorMessage(error);
@@ -87,16 +101,21 @@ const save = async () => {
 const saveStock = async () => {
   stockMessage.value = "";
   stockError.value = "";
-  const target = product.value;
-  if (!target || onHand.value === null || !Number.isInteger(onHand.value) || onHand.value < 0) {
+  const current = stock.value;
+  if (!current || savingStock.value) return;
+  if (onHand.value === null || !Number.isInteger(onHand.value) || onHand.value < 0) {
     stockError.value = "Enter a whole number of 0 or more.";
     return;
   }
+  savingStock.value = true;
   try {
-    stock.value = await api.stock.set(target.id, onHand.value);
+    stock.value = await api.stock.set(current.productId, onHand.value, current.onHand);
     stockMessage.value = `Stock saved: ${stock.value.available} available to sell.`;
   } catch (error) {
     stockError.value = errorMessage(error);
+    if (error instanceof ApiError && error.status === 409) await loadStock(current.productId);
+  } finally {
+    savingStock.value = false;
   }
 };
 
@@ -188,18 +207,25 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
 
       <form v-if="product" class="panel form" novalidate @submit.prevent="saveStock">
         <h2 class="subheading">Stock</h2>
+        <p v-if="stock">
+          On hand: <strong>{{ stock.onHand }}</strong>. Reserved by unpaid orders: <strong>{{ stock.reserved }}</strong>.
+          Available to sell: <strong>{{ stock.available }}</strong>.
+        </p>
+        <p v-if="stockLoadError" class="alert alert-danger" role="alert">
+          Could not load the current stock: {{ stockLoadError }}
+          <button type="button" class="link-button" @click="loadStock(product.id)">Try again</button>
+        </p>
         <p>
-          Available to sell now: <strong>{{ stock?.available ?? product.stockAvailable }}</strong>.
           Count the units in the warehouse. Include units reserved by unpaid orders: they are subtracted for you.
           Leave out units that are already paid for but not yet shipped.
         </p>
         <div class="field narrow-field">
           <label for="onHand">Units on hand in the warehouse</label>
           <input id="onHand" v-model.number="onHand" type="number" min="0" step="1" inputmode="numeric" :aria-describedby="stockError ? 'onHand-error' : undefined" />
-          <p v-if="stockError" id="onHand-error" class="field-error">{{ stockError }}</p>
+          <p v-if="stockError" id="onHand-error" class="field-error" role="alert">{{ stockError }}</p>
         </div>
         <p v-if="stockMessage" class="alert alert-success" role="status">{{ stockMessage }}</p>
-        <button type="submit" class="button">Update stock</button>
+        <button type="submit" class="button" :disabled="!stock || savingStock">Update stock</button>
       </form>
     </template>
   </section>

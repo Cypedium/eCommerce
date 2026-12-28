@@ -12,22 +12,20 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ReservationExpiryJob {
 
-    static final int BATCH_SIZE = 100;
-
     private final ReservationService reservations;
 
     @Scheduled(fixedDelayString = "${inventory.expiry-interval:30s}", initialDelayString = "${inventory.expiry-interval:30s}")
     public void releaseExpired() {
+        int released = 0;
         try {
-            int released;
-            do {
-                released = reservations.expireDue(BATCH_SIZE);
-                if (released > 0) {
-                    log.info("Released {} expired reservations", released);
-                }
-            } while (released == BATCH_SIZE);
+            while (reservations.expireNext()) {
+                released++;
+            }
         } catch (RuntimeException e) {
             log.warn("Reservation expiry run failed; retrying next interval", e);
+        }
+        if (released > 0) {
+            log.info("Released {} expired reservations", released);
         }
     }
 }

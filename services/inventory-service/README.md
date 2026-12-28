@@ -18,7 +18,7 @@ Contract: [libs/contracts/grpc/inventory.v1.proto](../../libs/contracts/grpc/inv
 - **Idempotent by `order_id`:** a retried `ReserveStock` returns the first answer, `RESERVED` or `INSUFFICIENT_STOCK`, with the same `reservation_id`. It does not check stock again. While the reservation is active, a retry gives it a full 15 minutes again, unless its payment is authorized: then it does not expire.
 - **`FAILED_PRECONDITION`** if the order ID was used with other lines, or its reservation has expired, been released or been paid. Nothing is reserved. order-service then needs a new order ID.
 - **Validation:** `INVALID_ARGUMENT` for blank IDs or IDs over 64 characters, more than 100 lines, a quantity outside 1–999, or a reason over 200 characters.
-- **Concurrency:** stock rows are locked in product-ID order (`SELECT … FOR UPDATE`), so two shoppers buying the last unit cannot both get it, and concurrent orders cannot deadlock.
+- **Concurrency:** stock rows are locked in product-ID order (`SELECT … FOR UPDATE`), so two shoppers buying the last unit cannot both get it, and concurrent orders cannot deadlock. The expiry job releases one reservation per transaction for the same reason.
 
 ## Admin REST API
 

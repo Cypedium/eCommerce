@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -52,6 +53,7 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -100,6 +102,9 @@ class InventoryServiceIT {
 
     @Autowired
     private ReservationExpiryJob expiryJob;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     /** Stand-in for Keycloak; the platform-starter's real converter maps scopes and roles. */
     @TestConfiguration
@@ -344,6 +349,38 @@ class InventoryServiceIT {
 
         assertThat(status(order)).isEqualTo("EXPIRED");
         assertThat(stock(a)).containsExactly(6, 0);
+    }
+
+    /**
+     * A checkout locks its products in ID order. The job releases one reservation of each product, in the opposite
+     * order, while the checkout is halfway.
+     */
+    @Test
+    void theExpiryJobDoesNotDeadlockWithACheckout() throws Exception {
+        List<String> products = Stream.of(product(5), product(5)).sorted().toList();
+        String lower = products.getFirst();
+        String higher = products.getLast();
+        String expiredFirst = orderId();
+        String expiredSecond = orderId();
+        grpc("order-service").reserveStock(reserve(expiredFirst, line(higher, 2)));
+        grpc("order-service").reserveStock(reserve(expiredSecond, line(lower, 2)));
+        jdbc.update("update reservation set expires_at = now() - interval '2 minutes' where order_id = ?", expiredFirst);
+        jdbc.update("update reservation set expires_at = now() - interval '1 minute' where order_id = ?", expiredSecond);
+        String lockStock = "select product_id from stock where product_id = ? for update";
+
+        Thread job = Thread.ofVirtual().unstarted(expiryJob::releaseExpired);
+        transaction.executeWithoutResult(checkout -> {
+            jdbc.queryForObject(lockStock, String.class, lower);
+            job.start();
+            await(() -> jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class) > 0,
+                    "the job waiting for the checkout");
+            jdbc.queryForObject(lockStock, String.class, higher);
+        });
+        assertThat(job.join(Duration.ofSeconds(20))).isTrue();
+
+        assertThat(List.of(status(expiredFirst), status(expiredSecond))).containsOnly("EXPIRED");
+        assertThat(stock(lower)).containsExactly(5, 0);
+        assertThat(stock(higher)).containsExactly(5, 0);
     }
 
     // ---- payment events (Kafka) ----

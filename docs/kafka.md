@@ -18,6 +18,7 @@ flowchart LR
     tStockChanged(["inventory.stock-changed<br/><i>StockChanged</i>"])
     tStockReserved(["inventory.stock-reserved<br/><i>StockReserved</i>"])
     tReservationFailed(["inventory.reservation-failed<br/><i>ReservationFailed</i>"])
+    tPaymentAuthorized(["payment.authorized<br/><i>PaymentAuthorized</i>"])
     tPaymentCaptured(["payment.captured<br/><i>PaymentCaptured</i>"])
     tPaymentFailed(["payment.failed<br/><i>PaymentFailed</i>"])
     tPacked(["fulfillment.packed<br/><i>OrderPacked</i>"])
@@ -28,6 +29,7 @@ flowchart LR
     inventory --> tStockChanged
     inventory --> tStockReserved
     inventory --> tReservationFailed
+    payment --> tPaymentAuthorized
     payment --> tPaymentCaptured
     payment --> tPaymentFailed
     fulfillment --> tPacked
@@ -38,6 +40,8 @@ flowchart LR
     tStockChanged -->|update stock view| catalog
     tStockReserved -->|capture payment| payment
     tReservationFailed -->|CANCELLED| order
+    tPaymentAuthorized -->|stop saga timeout| order
+    tPaymentAuthorized -->|stop reservation expiry| inventory
     tPaymentCaptured -->|PAYMENT_CAPTURED| order
     tPaymentCaptured -->|commit reservation| inventory
     tPaymentCaptured -->|enqueue pick job| fulfillment
@@ -50,7 +54,7 @@ flowchart LR
     classDef service fill:#e8f0fe,stroke:#3b6fd8,color:#0b2a66
     classDef topic fill:#fff4e0,stroke:#d98a00,color:#5a3a00
     class order,inventory,payment,fulfillment,catalog service
-    class tOrderPlaced,tStockChanged,tStockReserved,tReservationFailed,tPaymentCaptured,tPaymentFailed,tPacked,tShipped topic
+    class tOrderPlaced,tStockChanged,tStockReserved,tReservationFailed,tPaymentAuthorized,tPaymentCaptured,tPaymentFailed,tPacked,tShipped topic
 ```
 
 ## Topic table
@@ -61,6 +65,7 @@ flowchart LR
 | `inventory.stock-changed` | `StockChanged` | `productId` | inventory-service | catalog-service: updates its stock view |
 | `inventory.stock-reserved` | `StockReserved` | `orderId` | inventory-service | payment-service: captures the payment |
 | `inventory.reservation-failed` | `ReservationFailed` | `orderId` | inventory-service | order-service: order → `CANCELLED` |
+| `payment.authorized` | `PaymentAuthorized` | `orderId` | payment-service | order-service: the order no longer times out<br>inventory-service: the reservation no longer expires |
 | `payment.captured` | `PaymentCaptured` | `orderId` | payment-service | order-service: order → `PAYMENT_CAPTURED`<br>inventory-service: commits the reservation<br>fulfillment-service: sends a pick job to RabbitMQ `fulfillment.pick` |
 | `payment.failed` | `PaymentFailed` | `orderId` | payment-service | order-service: order → `PAYMENT_FAILED`<br>inventory-service: releases the stock |
 | `fulfillment.packed` | `OrderPacked` | `orderId` | fulfillment-service | order-service: order → `PACKED`<br>fulfillment-service: requests a shipping label |

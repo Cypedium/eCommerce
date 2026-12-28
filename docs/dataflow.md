@@ -9,7 +9,7 @@ How one order moves through the system as the code stands today, from sign-in to
 3. **Cart.** Cart calls go to order-service over REST. order-service keeps carts in Redis, the only service that uses it.
 4. **Checkout.** `POST /v1/checkout` (with an `Idempotency-Key`) makes order-service look up prices in catalog-service (GraphQL) and reserve stock in inventory-service over gRPC (`ReserveStock`). The order and the `order.placed` event are committed together in order-service's Postgres. inventory-service publishes `inventory.stock-reserved`, or `inventory.reservation-failed`, which cancels the order.
 5. **Payment page.** payment-service consumes `order.placed` and opens a Klarna test-mode payment page. The storefront polls `GET /v1/payments/{orderId}` and sends the shopper there.
-6. **Capture.** Klarna's callback tells payment-service the shopper approved. Once the payment is authorized and the stock is reserved, in either order, it captures and publishes `payment.captured`. A declined, cancelled or expired payment publishes `payment.failed` instead, and inventory-service releases the stock.
+6. **Capture.** Klarna's callback tells payment-service the shopper approved. Once the payment is authorized and the stock is reserved, in either order, it captures and publishes `payment.captured`. The authorization itself is published as `payment.authorized`, which stops the 15-minute timers in order-service and inventory-service. A declined, cancelled or expired payment publishes `payment.failed` instead, and inventory-service releases the stock.
 7. **Pick job.** On `payment.captured`, order-service moves the order to `PAYMENT_CAPTURED`, inventory-service commits the reservation, and fulfillment-service queues a work item on the RabbitMQ queue `fulfillment.pick`. Consuming it, fulfillment-service reads the order's lines and address from order-service and the SKUs from catalog-service, then opens the pick job for the warehouse.
 8. **Pack.** Warehouse staff claim the job and mark it packed in admin-web (`/warehouse`), which calls fulfillment-service over REST. fulfillment-service publishes `fulfillment.packed`, and order-service moves the order to `PACKED`.
 9. **Label.** fulfillment-service consumes its own `fulfillment.packed` and sends a `label.request` on RabbitMQ. Locally the carrier simulator answers on `label.result` with a made-up PostNord-style tracking number; integration-service and the PostNord sandbox take its place later.
@@ -61,7 +61,7 @@ flowchart TB
     %% Events
     ORD -->|order.placed| KAFKA
     INV -->|stock-reserved / reservation-failed / stock-changed| KAFKA
-    PAY -->|payment.captured / payment.failed| KAFKA
+    PAY -->|payment.authorized / payment.captured / payment.failed| KAFKA
     FUL -->|fulfillment.packed / fulfillment.shipped| KAFKA
     KAFKA --> ORD & INV & PAY & FUL & CAT
 

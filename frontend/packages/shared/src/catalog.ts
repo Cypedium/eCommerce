@@ -1,4 +1,4 @@
-import type { Category, Problem, Product, ProductInput, ProductSummary } from "./types.ts";
+import type { Category, EditableProduct, Problem, Product, ProductInput, ProductSummary } from "./types.ts";
 
 /**
  * Client for catalog-service GraphQL (libs/contracts/graphql/catalog.graphqls), shared by the storefront BFF and the
@@ -35,10 +35,12 @@ export const CATALOG_OPERATIONS = {
   } ${PRODUCT_SUMMARY_FIELDS}`,
   Product: `query Product($slug: String!) { product(slug: $slug) { ...ProductFields } } ${PRODUCT_FIELDS}`,
   ProductsByIds: `query ProductsByIds($ids: [ID!]!) { productsByIds(ids: $ids) { ...ProductFields } } ${PRODUCT_FIELDS}`,
+  /** Admin only, so the storefront does not depend on `version`. */
+  ProductForEdit: `query ProductForEdit($ids: [ID!]!) { productsByIds(ids: $ids) { version ...ProductFields } } ${PRODUCT_FIELDS}`,
   Categories: `query Categories { categories { id slug name } }`,
-  CreateProduct: `mutation CreateProduct($input: ProductInput!) { createProduct(input: $input) { ...ProductFields } } ${PRODUCT_FIELDS}`,
-  UpdateProduct: `mutation UpdateProduct($id: ID!, $input: ProductInput!) {
-    updateProduct(id: $id, input: $input) { ...ProductFields }
+  CreateProduct: `mutation CreateProduct($input: ProductInput!) { createProduct(input: $input) { version ...ProductFields } } ${PRODUCT_FIELDS}`,
+  UpdateProduct: `mutation UpdateProduct($id: ID!, $input: ProductInput!, $expectedVersion: Int) {
+    updateProduct(id: $id, input: $input, expectedVersion: $expectedVersion) { version ...ProductFields }
   } ${PRODUCT_FIELDS}`,
 } as const;
 
@@ -108,12 +110,14 @@ export const createCatalogClient = (send: GraphqlTransport, toError: (problem: P
     productBySlug: async (slug: string): Promise<Product | null> =>
       (await run<{ product: Product | null }>("Product", { slug })).product,
     productsByIds,
-    productById: async (id: string): Promise<Product | null> => (await productsByIds([id]))[0] ?? null,
+    productForEdit: async (id: string): Promise<EditableProduct | null> =>
+      (await run<{ productsByIds: EditableProduct[] }>("ProductForEdit", { ids: [id] })).productsByIds[0] ?? null,
     categories: async (): Promise<Category[]> => (await run<{ categories: Category[] }>("Categories")).categories,
-    createProduct: async (input: ProductInput): Promise<Product> =>
-      (await run<{ createProduct: Product }>("CreateProduct", { input })).createProduct,
-    updateProduct: async (id: string, input: ProductInput): Promise<Product> =>
-      (await run<{ updateProduct: Product }>("UpdateProduct", { id, input })).updateProduct,
+    createProduct: async (input: ProductInput): Promise<EditableProduct> =>
+      (await run<{ createProduct: EditableProduct }>("CreateProduct", { input })).createProduct,
+    /** Refused if the product was edited since `expectedVersion`, the version the form was loaded with. */
+    updateProduct: async (id: string, input: ProductInput, expectedVersion: number): Promise<EditableProduct> =>
+      (await run<{ updateProduct: EditableProduct }>("UpdateProduct", { id, input, expectedVersion })).updateProduct,
   };
 };
 

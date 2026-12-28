@@ -6,6 +6,7 @@ import {
   type Cart,
   type Category,
   type CheckoutResult,
+  type EditableProduct,
   type Order,
   type OrderStatus,
   type Payment,
@@ -45,6 +46,8 @@ interface ProductRecord {
   images: ProductImage[];
   onHand: number;
   reserved: number;
+  /** Counts admin edits. */
+  version: number;
 }
 
 export interface Customer {
@@ -114,14 +117,14 @@ export const createStore = (options: StoreOptions) => {
       const { creator, license, licenseUrl, sourceUrl } = photo;
       images = [{ url: `${options.publicUrl}/images/${seed.slug}.jpg`, alt: seed.name, credit: { creator, license, licenseUrl, sourceUrl } }];
     }
-    products.set(seed.id, { ...seed, images, reserved: 0 });
+    products.set(seed.id, { ...seed, images, reserved: 0, version: 0 });
   }
 
   /** What the shopper pays: the list price less any sale discount. */
   const salePrice = (record: ProductRecord): number =>
     record.discountPercent ? applyDiscount(record.priceAmount, record.discountPercent) : record.priceAmount;
 
-  const toProduct = (record: ProductRecord): Product => ({
+  const toProduct = (record: ProductRecord): EditableProduct => ({
     id: record.id,
     slug: record.slug,
     sku: record.sku,
@@ -133,6 +136,7 @@ export const createStore = (options: StoreOptions) => {
     attributes: record.attributes,
     categories: record.categorySlugs.flatMap((slug) => categories.get(slug) ?? []),
     stockAvailable: record.onHand - record.reserved,
+    version: record.version,
   });
 
   const requireProduct = (id: string): ProductRecord => {
@@ -212,13 +216,13 @@ export const createStore = (options: StoreOptions) => {
       return record ? toProduct(record) : null;
     },
 
-    productsByIds: (ids: string[]): Product[] =>
+    productsByIds: (ids: string[]): EditableProduct[] =>
       ids.flatMap((id) => {
         const record = products.get(id);
         return record ? [toProduct(record)] : [];
       }),
 
-    createProduct: (input: ProductInput): Product => {
+    createProduct: (input: ProductInput): EditableProduct => {
       validateProductInput(input);
       if ([...products.values()].some((record) => record.slug === input.slug)) {
         throw conflict(`A product with slug ${input.slug} already exists`);
@@ -230,14 +234,20 @@ export const createStore = (options: StoreOptions) => {
         images: input.images.length > 0 ? input.images : imageFor(input.slug, input.name),
         onHand: 0,
         reserved: 0,
+        version: 0,
       };
       products.set(id, record);
       return toProduct(record);
     },
 
-    updateProduct: (id: string, input: ProductInput): Product => {
+    updateProduct: (id: string, input: ProductInput, expectedVersion?: unknown): EditableProduct => {
       validateProductInput(input);
       const record = requireProduct(id);
+      if (expectedVersion != null && expectedVersion !== record.version) {
+        throw conflict(
+          "Nothing was saved: someone else changed this product after you opened it. Reload the page to get the latest version, then make your changes again",
+        );
+      }
       const clash = [...products.values()].find((other) => other.slug === input.slug && other.id !== id);
       if (clash) throw conflict(`A product with slug ${input.slug} already exists`);
       Object.assign(record, {
@@ -249,6 +259,7 @@ export const createStore = (options: StoreOptions) => {
         categorySlugs: input.categorySlugs,
         attributes: input.attributes,
         images: input.images.length > 0 ? input.images : imageFor(input.slug, input.name),
+        version: record.version + 1,
       });
       return toProduct(record);
     },

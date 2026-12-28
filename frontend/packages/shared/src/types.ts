@@ -52,6 +52,9 @@ export interface Product {
   stockAvailable: number;
 }
 
+/** A product as the admin form loads it: `version` says which edit the form is based on. */
+export type EditableProduct = Product & { version: number };
+
 /**
  * What a product list needs: cards, search, favorites and the JSON-LD item list. About half the size of a `Product`:
  * no attributes, categories or photo credits, and only the first image.

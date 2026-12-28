@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Category, Product } from "@shop/shared";
+import type { Category, EditableProduct } from "@shop/shared";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useApi, type StockLevel } from "../services/api";
@@ -19,7 +19,7 @@ const route = useRoute();
 const router = useRouter();
 
 const productId = computed(() => (route.name === "product-edit" ? String(route.params.id) : null));
-const product = ref<Product | null>(null);
+const product = ref<EditableProduct | null>(null);
 const categories = ref<Category[]>([]);
 const form = reactive(emptyForm());
 const errors = ref<FormErrors>({});
@@ -81,8 +81,8 @@ const save = async () => {
   saving.value = true;
   try {
     const input = toProductInput(form);
-    if (productId.value) {
-      product.value = await api.catalog.update(productId.value, input);
+    if (product.value) {
+      product.value = await api.catalog.update(product.value.id, input, product.value.version);
       message.value = "Product saved.";
     } else {
       const created = await api.catalog.create(input);
@@ -202,7 +202,7 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
 
         <p v-if="failure" class="alert alert-danger" role="alert">{{ failure }}</p>
         <p v-if="message" class="alert alert-success" role="status">{{ message }}</p>
-        <button type="submit" class="button" :disabled="saving">{{ submitLabel }}</button>
+        <button type="submit" class="button" :disabled="saving || (!!productId && !product)">{{ submitLabel }}</button>
       </form>
 
       <form v-if="product" class="panel form" novalidate @submit.prevent="saveStock">

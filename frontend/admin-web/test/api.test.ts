@@ -95,10 +95,10 @@ describe("admin api", () => {
       images: [],
       attributes: [],
     };
-    await createApi(config, createHttp(() => "t", fetchMock)).catalog.update("p1", input);
+    await createApi(config, createHttp(() => "t", fetchMock)).catalog.update("p1", input, 3);
     const body = JSON.parse(callOf(fetchMock)[1].body as string);
     expect(body.operationName).toBe("UpdateProduct");
-    expect(body.variables).toEqual({ id: "p1", input });
+    expect(body.variables).toEqual({ id: "p1", input, expectedVersion: 3 });
   });
 
   it("raises GraphQL errors as ApiError", async () => {
@@ -112,7 +112,7 @@ describe("admin api", () => {
       if (!String(input).endsWith("/graphql")) return json({ id: "o 1" });
       const { operationName } = JSON.parse(init!.body as string) as { operationName: string };
       if (operationName === "Products") return json({ data: { products: [{ id: "p1" }] } });
-      if (operationName === "ProductsByIds") return json({ data: { productsByIds: [] } });
+      if (operationName === "ProductForEdit") return json({ data: { productsByIds: [] } });
       return json({ data: { createProduct: { id: "p2" } } });
     });
     const api = createApi(config, createHttp(() => "t", fetchMock));

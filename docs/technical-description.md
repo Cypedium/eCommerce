@@ -151,7 +151,8 @@ Payment capture needs two independent inputs, the shopper's approval through Kla
 | Payment declined, cancelled, rejected by fraud check, or refused by Klarna | `payment.failed` with a reason. inventory releases the units; order-service shows `PAYMENT_FAILED`. |
 | Shopper never pays | Three timers end it after 15 minutes: the payment fails as `EXPIRED` (counted from the order's `placedAt`), the order is `CANCELLED` and its stock released over gRPC, and the reservation expires in inventory-service. Whichever fires first wins; the others become no-ops because states only move forward. |
 | Payment captured after the order was cancelled | inventory sells the units if they are still free, or logs an error without overselling. order-service and fulfillment-service log an error for an admin, and no pick job is opened. Refunds are P2. |
-| Late, repeated or out-of-order events | Ignored. Each consumer checks the current state (forward-only) and skips event IDs it has seen. `fulfillment.shipped` may overtake `fulfillment.packed`, so `SHIPPED` is allowed straight from `PAYMENT_CAPTURED`. |
+| Late or repeated events | Ignored. Each consumer checks the current state (forward-only) and skips event IDs it has seen. |
+| Events that overtake each other (different topics) | order-service accepts `fulfillment.packed` and `fulfillment.shipped` even before `payment.captured`, since only paid orders are packed. The overtaken event is ignored when it arrives. |
 
 ### State machines
 
@@ -162,6 +163,8 @@ stateDiagram-v2
     STOCK_RESERVED --> PAYMENT_CAPTURED: payment.captured
     STOCK_RESERVED --> PAYMENT_FAILED: payment.failed
     STOCK_RESERVED --> CANCELLED: 15 min without payment
+    STOCK_RESERVED --> PACKED: fulfillment.packed (overtook the payment)
+    STOCK_RESERVED --> SHIPPED: fulfillment.shipped (overtook the payment)
     PAYMENT_CAPTURED --> PACKED: fulfillment.packed
     PAYMENT_CAPTURED --> SHIPPED: fulfillment.shipped
     PACKED --> SHIPPED: fulfillment.shipped

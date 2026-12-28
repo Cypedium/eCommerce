@@ -536,14 +536,58 @@ class OrderServiceIT {
                 + "\",\"trackingNumber\":\"PN1\",\"trackingUrl\":\"javascript:alert(1)\"}");
         awaitStatus(orderId, "SHIPPED");
         send("fulfillment.packed", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
-        String marker = placeOrder("anna");
-        send("fulfillment.packed", marker, UUID.randomUUID(), "{\"orderId\":\"" + marker + "\"}");
-        send("payment.failed", marker, UUID.randomUUID(), "{\"orderId\":\"" + marker + "\"}");
-        awaitStatus(marker, "PAYMENT_FAILED");
+        awaitEarlierEvents("fulfillment.packed", orderId, "PACKED");
 
         JsonNode order = body(call(HttpMethod.GET, "/v1/orders/" + orderId, "anna", null));
         assertThat(order.path("status").asString()).as("a late packed event changes nothing").isEqualTo("SHIPPED");
         assertThat(order.has("trackingUrl")).isFalse();
+    }
+
+    @Test
+    void packedMayOvertakeThePaymentAndTheTimerLeavesTheOrderAlone() {
+        String orderId = placeOrder("anna");
+
+        send("fulfillment.packed", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+        awaitStatus(orderId, "PACKED");
+        jdbc.update("update orders set updated_at = now() - interval '16 minutes' where id = ?::uuid", orderId);
+        timeoutJob.cancelTimedOut();
+        send("payment.captured", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+        awaitEarlierEvents("payment.captured", orderId, "PAYMENT_CAPTURED");
+
+        assertThat(status(orderId)).as("neither the timer nor the late payment event moves it back").isEqualTo("PACKED");
+        assertThat(FAKES.releasedOrders).doesNotContain(orderId);
+    }
+
+    @Test
+    void shippedMayOvertakeThePaymentAndKeepsTheTracking() {
+        String orderId = placeOrder("anna");
+
+        send("fulfillment.shipped", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId
+                + "\",\"trackingNumber\":\"PN123456789SE\"}");
+        awaitStatus(orderId, "SHIPPED");
+        send("payment.captured", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+        awaitEarlierEvents("payment.captured", orderId, "PAYMENT_CAPTURED");
+
+        JsonNode order = body(call(HttpMethod.GET, "/v1/orders/" + orderId, "anna", null));
+        assertThat(order.path("status").asString()).isEqualTo("SHIPPED");
+        assertThat(order.path("trackingNumber").asString()).isEqualTo("PN123456789SE");
+        assertThat(order.path("history").findValuesAsString("status"))
+                .containsExactly("PLACED", "STOCK_RESERVED", "SHIPPED");
+    }
+
+    @Test
+    void anEndedOrderIsNeverPackedOrShipped() {
+        String orderId = placeOrder("anna");
+        send("payment.failed", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+        awaitStatus(orderId, "PAYMENT_FAILED");
+
+        send("fulfillment.packed", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+        send("fulfillment.shipped", orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId
+                + "\",\"trackingNumber\":\"PN1\"}");
+        awaitEarlierEvents("fulfillment.packed", orderId, "PACKED");
+        awaitEarlierEvents("fulfillment.shipped", orderId, "SHIPPED");
+
+        assertThat(status(orderId)).isEqualTo("PAYMENT_FAILED");
     }
 
     @Test
@@ -587,6 +631,13 @@ class OrderServiceIT {
     }
 
     // ---- helpers ----
+
+    /** Waits until the events already sent with this key are handled: a new order's event follows them in the partition. */
+    private void awaitEarlierEvents(String topic, String key, String markerStatus) {
+        String marker = placeOrder("anna");
+        send(topic, key, UUID.randomUUID(), "{\"orderId\":\"" + marker + "\",\"trackingNumber\":\"PN-MARKER\"}");
+        awaitStatus(marker, markerStatus);
+    }
 
     private String placeOrder(String token) {
         String productId = product("Thing", 10_000, 10);

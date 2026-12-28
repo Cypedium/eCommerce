@@ -26,9 +26,10 @@ public enum OrderStatus {
             case STOCK_RESERVED -> this == PLACED;
             case PAYMENT_FAILED, CANCELLED -> AWAITING_PAYMENT.contains(this);
             case PAYMENT_CAPTURED -> AWAITING_PAYMENT.contains(this);
-            case PACKED -> this == PAYMENT_CAPTURED;
-            // fulfillment.shipped may overtake fulfillment.packed: they are different topics.
-            case SHIPPED -> this == PAYMENT_CAPTURED || this == PACKED;
+            // Different topics, so a later fact may arrive first. Only paid orders are packed, and only packed ones
+            // shipped, so the later fact also proves the steps it overtook.
+            case PACKED -> AWAITING_PAYMENT.contains(this) || this == PAYMENT_CAPTURED;
+            case SHIPPED -> AWAITING_PAYMENT.contains(this) || this == PAYMENT_CAPTURED || this == PACKED;
         };
     }
 }

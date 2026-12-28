@@ -190,7 +190,8 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
         <h2 class="subheading">Stock</h2>
         <p>
           Available to sell now: <strong>{{ stock?.available ?? product.stockAvailable }}</strong>.
-          Units reserved by open orders are added on top of what you set here.
+          Count the units in the warehouse. Include units reserved by unpaid orders: they are subtracted for you.
+          Leave out units that are already paid for but not yet shipped.
         </p>
         <div class="field narrow-field">
           <label for="onHand">Units on hand in the warehouse</label>

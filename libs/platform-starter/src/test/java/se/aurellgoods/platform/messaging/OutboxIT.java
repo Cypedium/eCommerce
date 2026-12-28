@@ -110,6 +110,17 @@ class OutboxIT {
     }
 
     @Test
+    void theCallerCanSayWhenAnEventOccurred() {
+        String topic = topic();
+        Instant occurredAt = Instant.parse("2026-12-28T10:15:30.123456Z");
+
+        transaction.executeWithoutResult(status ->
+                outbox.publish(topic, "prod-1", "StockChanged", new OrderPlaced("prod-1", 1), occurredAt));
+
+        assertThat(header(receive(topic, 1).getFirst(), EventHeaders.OCCURRED_AT)).isEqualTo(occurredAt.toString());
+    }
+
+    @Test
     void rolledBackTransactionPublishesNothing() {
         String topic = topic();
         UUID orderId = UUID.randomUUID();

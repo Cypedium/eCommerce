@@ -27,7 +27,12 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:shop}
     password: ${RABBITMQ_PASSWORD:}
-    publisher-confirm-type: simple   # WorkPublisher waits for the broker's confirm
+    # WorkPublisher waits for the broker's confirm. RabbitMQ also confirms a message that no queue received, so those
+    # are returned (mandatory) and count as not sent.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         prefetch: 10

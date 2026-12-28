@@ -23,6 +23,7 @@ Several things are not settled by CLAUDE.md or the PRD:
 2. **Kafka facts become RabbitMQ work without a dual write.**
    - The listeners for `payment.captured` and `fulfillment.packed` send one work item each and wait for RabbitMQ's publisher confirm. Only then does the event count as processed (platform `IdempotentConsumer`, by event-id).
    - If RabbitMQ is down, the Kafka record is retried with exponential backoff and never skipped.
+   - RabbitMQ also confirms a message that no queue received. Messages are therefore sent as `mandatory`, and a returned one counts as not sent: the service declares its queues again and resends once (added 2026-12-28). The same holds for the retry and dead-letter copies in decision 3.
    - The work itself is idempotent by order ID (a unique pick job and shipment per order), so a duplicate item changes nothing.
 3. **Retries belong to the consumer, through a retry exchange and per-attempt wait queues.**
    - A failed item is copied, with an `x-attempt` header and a per-message expiry (10 s, then 1 min), via the `work.retry` exchange to `<queue>.retry.<n>`. That queue dead-letters it back to `<queue>` when it expires.

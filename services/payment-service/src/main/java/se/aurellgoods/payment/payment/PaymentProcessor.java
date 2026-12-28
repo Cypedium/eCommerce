@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,8 @@ import se.aurellgoods.payment.provider.ProviderException;
  * The authorization commits before the capture starts: whatever happens to the capture, the payment stays AUTHORIZED,
  * which never expires, and the capture is repeated with the same idempotency key. payment.authorized commits with it
  * and stops the other services' timers, so a slow capture does not get the order cancelled.
+ * The shopper's approval commits before we ask for the authorization, so an answer that never reaches us is not forgotten:
+ * the request is repeated, and if the payment has expired by then, the authorization is cancelled at the provider.
  * A provider that is unavailable leaves the payment where it is, and the sweep job tries again.
  */
 @Slf4j
@@ -42,25 +45,32 @@ public class PaymentProcessor {
 
     /**
      * Does nothing if the payment is unknown, final, or locked by another pod right now. Call it outside a transaction:
-     * the authorization and the capture each need their own commit.
+     * the approval, the authorization and the capture each need their own commit.
      */
     public void advance(UUID paymentId) {
-        boolean authorized = Boolean.TRUE.equals(transaction.execute(status ->
-                payments.lockById(paymentId).map(this::advanceToAuthorized).orElse(false)));
-        if (authorized) {
+        if (step(paymentId, this::advanceToApproved) && step(paymentId, this::settleApproval)) {
             transaction.executeWithoutResult(status ->
                     payments.lockById(paymentId).ifPresent(this::captureWhenStockIsReserved));
         }
     }
 
-    /** True if the payment is authorized, now or since before. */
-    private boolean advanceToAuthorized(Payment payment) {
+    /** Runs one step in its own transaction. True if there is something for the next step to do. */
+    private boolean step(UUID paymentId, Predicate<Payment> work) {
+        return Boolean.TRUE.equals(transaction.execute(status -> payments.lockById(paymentId).map(work::test).orElse(false)));
+    }
+
+    /** True if the shopper's approval waits to be settled, or the payment is authorized since before. */
+    private boolean advanceToApproved(Payment payment) {
         try {
             if (payment.getStatus() == PaymentStatus.PENDING) {
                 createSession(payment);
             }
             if (payment.getStatus() == PaymentStatus.AWAITING_SHOPPER) {
-                checkShopper(payment);
+                if (payment.hasUnsettledAuthorization()) {
+                    failIfExpired(payment);
+                } else {
+                    checkShopper(payment);
+                }
             }
         } catch (ProviderException e) {
             if (e.isRetryable()) {
@@ -71,7 +81,68 @@ public class PaymentProcessor {
                 fail(payment, FailureReason.ERROR);
             }
         }
+        return payment.hasUnsettledAuthorization() || payment.getStatus() == PaymentStatus.AUTHORIZED;
+    }
+
+    /** True if the payment is authorized. */
+    private boolean settleApproval(Payment payment) {
+        if (payment.hasUnsettledAuthorization()) {
+            switch (payment.getStatus()) {
+                case AWAITING_SHOPPER -> authorize(payment);
+                case FAILED -> cancelUnusedAuthorization(payment);
+                // In use, so never cancelled: a pod of the version before V2 authorized it and left the token.
+                default -> payment.settleAuthorization();
+            }
+        }
         return payment.getStatus() == PaymentStatus.AUTHORIZED;
+    }
+
+    /** Also a repeat, if the last answer was lost: the provider then returns the order it already made. */
+    private void authorize(Payment payment) {
+        try {
+            PaymentProvider.Authorization authorization = provider.authorize(payment.getAuthorizationToken(), payment);
+            if (authorization.accepted()) {
+                payment.authorize(authorization.providerOrderId(), now());
+                events.authorized(payment);
+            } else {
+                provider.cancel(authorization.providerOrderId());
+                payment.settleAuthorization();
+                fail(payment, FailureReason.REJECTED);
+            }
+        } catch (ProviderException e) {
+            if (e.isRetryable()) {
+                log.info("Payment {} waits for the provider ({})", payment.getId(), e.getMessage());
+                return;
+            }
+            log.error("Authorization of payment {} refused by the provider: {}. If an earlier attempt went unanswered,"
+                    + " check the order there", payment.getId(), e.getMessage());
+            payment.settleAuthorization();
+            fail(payment, FailureReason.ERROR);
+        }
+    }
+
+    /**
+     * The payment failed before the provider told us how the authorization went. Asking again returns the order it made
+     * then, or makes one now; either way it is cancelled and no money moves. Repeated by the sweep job until the
+     * provider gives a clear answer.
+     */
+    private void cancelUnusedAuthorization(Payment payment) {
+        try {
+            if (payment.getProviderOrderId() == null) {
+                payment.foundUnusedOrder(provider.authorize(payment.getAuthorizationToken(), payment).providerOrderId());
+            }
+            provider.cancel(payment.getProviderOrderId());
+            log.info("Unused authorization of payment {} cancelled", payment.getId());
+        } catch (ProviderException e) {
+            if (e.isRetryable()) {
+                log.info("Payment {} has an authorization to cancel, waiting for the provider ({})", payment.getId(),
+                        e.getMessage());
+                return;
+            }
+            log.error("Unused authorization of payment {} not cancelled: {}; check it at the provider", payment.getId(),
+                    e.getMessage());
+        }
+        payment.settleAuthorization();
     }
 
     private void createSession(Payment payment) {
@@ -92,14 +163,7 @@ public class PaymentProcessor {
                 if (failIfExpired(payment)) {
                     return;
                 }
-                PaymentProvider.Authorization authorization = provider.authorize(state.authorizationToken(), payment);
-                if (authorization.accepted()) {
-                    payment.authorize(authorization.providerOrderId(), now());
-                    events.authorized(payment);
-                } else {
-                    provider.cancel(authorization.providerOrderId());
-                    fail(payment, FailureReason.REJECTED);
-                }
+                payment.approve(state.authorizationToken(), now());
             }
         }
     }

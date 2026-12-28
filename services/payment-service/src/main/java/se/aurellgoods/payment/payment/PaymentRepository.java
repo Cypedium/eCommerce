@@ -22,12 +22,12 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> lockById(UUID id);
 
     /**
-     * Every payment that can still move, oldest first. No limit: the oldest ones stay open for up to 14 minutes, so a
+     * Every payment that can still move, or whose unused authorization must be cancelled, oldest first. No limit: the oldest ones stay open for up to 14 minutes, so a
      * limited list would hide newer payments behind them.
      */
     @Query(value = """
             select id from payment
-            where status in ('PENDING', 'AWAITING_SHOPPER', 'AUTHORIZED')
+            where status in ('PENDING', 'AWAITING_SHOPPER', 'AUTHORIZED') or authorization_token is not null
             order by created_at""", nativeQuery = true)
     List<UUID> findOpen();
 

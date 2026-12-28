@@ -7,6 +7,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  *   <li>{@code POST /payments/v1/sessions}, then {@code POST /hpp/v1/sessions} for the page the shopper is sent to</li>
  *   <li>{@code GET /hpp/v1/sessions/{id}}: once COMPLETED it carries an authorization token</li>
- *   <li>{@code POST /payments/v1/authorizations/{token}/order}: the authorized Klarna order</li>
+ *   <li>{@code POST /payments/v1/authorizations/{token}/order}: the authorized Klarna order. Klarna makes one per token
+ *   and returns it again for an identical request; a request that differs gets 409</li>
  *   <li>{@code POST /ordermanagement/v1/orders/{id}/captures} or {@code .../cancel}</li>
  *   <li>{@code GET /ordermanagement/v1/orders/{id}}: only after a refused capture, to see if it was captured before</li>
  * </ol>
@@ -123,10 +125,13 @@ public class KlarnaProvider implements PaymentProvider {
         post("/ordermanagement/v1/orders/" + providerOrderId + "/cancel", Map.of(), null);
     }
 
-    /** The order as Klarna wants it: amounts in minor units, VAT per line and in total, the sums matching. */
+    /**
+     * The order as Klarna wants it: amounts in minor units, VAT per line and in total, the sums matching. The fields are
+     * sorted, because Map.of orders them differently in every JVM and a repeated authorization must be identical.
+     */
     Map<String, Object> orderData(Payment payment) {
         int vatRate = properties.vatRate();
-        List<Map<String, Object>> lines = payment.getLines().stream().map(line -> Map.<String, Object>of(
+        List<Map<String, Object>> lines = payment.getLines().stream().<Map<String, Object>>map(line -> new TreeMap<>(Map.of(
                 "type", "physical",
                 "reference", line.getProductId(),
                 "name", line.getName(),
@@ -134,9 +139,9 @@ public class KlarnaProvider implements PaymentProvider {
                 "unit_price", line.getUnitAmount(),
                 "tax_rate", vatRate,
                 "total_amount", line.total(),
-                "total_tax_amount", vat(line, vatRate))).toList();
+                "total_tax_amount", vat(line, vatRate)))).toList();
         long tax = payment.getLines().stream().mapToLong(line -> vat(line, vatRate)).sum();
-        return Map.of(
+        return new TreeMap<>(Map.of(
                 "purchase_country", properties.klarna().purchaseCountry(),
                 "purchase_currency", payment.getCurrency(),
                 "locale", properties.klarna().locale(),
@@ -144,7 +149,7 @@ public class KlarnaProvider implements PaymentProvider {
                 "order_tax_amount", tax,
                 "order_lines", lines,
                 "merchant_reference1", payment.getOrderNumber(),
-                "merchant_reference2", payment.getOrderId().toString());
+                "merchant_reference2", payment.getOrderId().toString()));
     }
 
     /** Klarna's formula for prices that include VAT: total - total * 10000 / (10000 + rate). */

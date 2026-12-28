@@ -64,6 +64,10 @@ public class Payment {
     @Column(name = "provider_order_id")
     private String providerOrderId;
 
+    /** Set while we do not know, or have not undone, what the provider made of the shopper's approval. */
+    @Column(name = "authorization_token")
+    private String authorizationToken;
+
     @Column(name = "callback_token")
     private String callbackToken;
 
@@ -110,8 +114,27 @@ public class Payment {
         move(PaymentStatus.AWAITING_SHOPPER, now);
     }
 
+    void approve(String authorizationToken, Instant now) {
+        this.authorizationToken = authorizationToken;
+        updatedAt = now;
+    }
+
+    boolean hasUnsettledAuthorization() {
+        return authorizationToken != null;
+    }
+
+    /** The provider's order behind a failed payment's approval, still to be cancelled. */
+    void foundUnusedOrder(String providerOrderId) {
+        this.providerOrderId = providerOrderId;
+    }
+
+    void settleAuthorization() {
+        authorizationToken = null;
+    }
+
     void authorize(String providerOrderId, Instant now) {
         this.providerOrderId = providerOrderId;
+        settleAuthorization();
         move(PaymentStatus.AUTHORIZED, now);
     }
 

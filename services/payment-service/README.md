@@ -35,6 +35,8 @@ Capture needs both the authorization and the stock reservation, in either order.
 | Other 4xx, before capture | Fails the payment as `ERROR`. |
 | Other 4xx, on capture | Reads the Klarna order. Already captured: `CAPTURED`. Not captured: cancels it and fails as `ERROR`. No answer: stays `AUTHORIZED` and tries again. |
 
+**Lost authorization answers.** The shopper's approval is stored (`authorization_token`) before Klarna is asked for the order. If Klarna's answer is lost, or the pod dies, the same request is sent again, and Klarna returns the order it already made. If the payment has expired by then, it fails at once and the sweep job cancels the unused Klarna order, however long Klarna is away. If Klarna refuses (its approvals last 60 minutes), "check it at the provider" is logged as an error and the search ends.
+
 With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged on every attempt.
 
 ## Events
@@ -52,7 +54,7 @@ With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged
 - Events go out through the transactional outbox. Klarna is called outside the transaction that records the event.
 - The listeners never wait for Klarna. They record the event and hand the payment to a small worker pool (`PAYMENT_WORKERS`). If its queue (1,000 payments) is full, or the pod stops, the sweep job picks the payment up.
 
-**Sweep job:** every 10 s, all payments that can still move are advanced, oldest first: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. It handles a few payments at a time (`PAYMENT_SWEEP_WORKERS`), on threads of its own so that a long sweep never delays new orders. Every pod runs it; `for update skip locked` shares the work.
+**Sweep job:** every 10 s, all payments that can still move are advanced, oldest first: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. An authorization left behind by a failed payment is cancelled. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. It handles a few payments at a time (`PAYMENT_SWEEP_WORKERS`), on threads of its own so that a long sweep never delays new orders. Every pod runs it; `for update skip locked` shares the work.
 
 ## Providers
 
@@ -123,6 +125,7 @@ To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARN
   - `payment.authorized` once, before the capture, and never for a rejected or late approval
   - the callback secret
   - decline, cancel, fraud rejection, outages and refusals
+  - authorizations with a lost answer: repeated, or cancelled after the deadline
   - a crash after capture, captures with a lost answer, and refused captures
   - expiry from the order's `placedAt`, including late approvals and late `order.placed` events
   - duplicate and malformed events

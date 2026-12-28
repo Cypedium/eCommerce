@@ -17,7 +17,10 @@ public interface PaymentProvider {
     /** The session's real state, asked from the provider (never taken from a callback's body). */
     SessionState sessionState(String sessionId);
 
-    /** Turns the shopper's approval into an authorized order at the provider. */
+    /**
+     * Turns the shopper's approval into an authorized order at the provider. Repeating it with the same token returns the
+     * same order.
+     */
     Authorization authorize(String authorizationToken, Payment payment);
 
     /** Takes the money. {@code idempotencyKey} makes a repeated call harmless. */

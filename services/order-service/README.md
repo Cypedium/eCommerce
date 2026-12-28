@@ -31,7 +31,7 @@ If catalog-service or inventory-service does not answer, checkout returns 503; r
 
 ### Statuses
 
-`PLACED` → `STOCK_RESERVED` → `PAYMENT_CAPTURED` → `PACKED` → `SHIPPED`. The order can also end as `PAYMENT_FAILED`, or as `CANCELLED` (not enough stock, or not paid within 15 minutes). Stale, repeated or out-of-order events change nothing. `SHIPPED` may follow `PAYMENT_CAPTURED` directly, because `fulfillment.shipped` can overtake `fulfillment.packed`.
+`PLACED` → `STOCK_RESERVED` → `PAYMENT_CAPTURED` → `PACKED` → `SHIPPED`. The order can also end as `PAYMENT_FAILED`, or as `CANCELLED` (not enough stock, or not paid within 15 minutes). Stale and repeated events change nothing, and an ended order is never packed or shipped. Events on different topics can overtake each other, so `PACKED` and `SHIPPED` may skip steps: an order that is packed must have been paid. The overtaken event is then ignored, and its step is missing from the order's history.
 
 ## Events
 

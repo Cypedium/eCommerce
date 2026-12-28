@@ -30,8 +30,9 @@ order-service owns carts, checkout and the order saga's state (CLAUDE.md §4). A
    - After 15 minutes they are cancelled and their stock released over gRPC. inventory-service also expires the reservation on its own.
    - Paid orders are never cancelled by the timer. Packing is a manual step and may take hours.
 8. **Forward-only state changes.**
-   - Each saga step checks the current status, so stale, duplicate and out-of-order events change nothing.
-   - `fulfillment.shipped` may arrive before `fulfillment.packed` (different topics), so `SHIPPED` is allowed straight from `PAYMENT_CAPTURED`.
+   - Each saga step checks the current status, so stale and duplicate events change nothing.
+   - Events on different topics can overtake each other. `PACKED` and `SHIPPED` are therefore allowed from any earlier status that has not ended, including `STOCK_RESERVED` (added 2026-12-28). Only paid orders are packed, so the later event proves the payment. Ignoring it would lose it for good, because its event ID is already stored as processed.
+   - An overtaken step is not added to the history when its event arrives late.
    - A payment captured after a cancellation is logged as an error for an admin; refunds are P2.
 9. **Service tokens via Spring Security's OAuth2 client** (`spring-boot-starter-security-oauth2-client`).
    - The token is cached and renewed shortly before expiry.

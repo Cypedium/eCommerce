@@ -5,6 +5,9 @@ public class CatalogException extends RuntimeException {
 
     public enum Reason { NOT_FOUND, INVALID }
 
+    public static final String EDITED_MEANWHILE = "Nothing was saved: someone else changed this product after you opened "
+            + "it. Reload the page to get the latest version, then make your changes again";
+
     private final Reason reason;
 
     public CatalogException(Reason reason, String message) {

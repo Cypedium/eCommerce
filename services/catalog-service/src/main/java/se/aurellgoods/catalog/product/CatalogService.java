@@ -106,13 +106,18 @@ public class CatalogService {
         Instant now = clock.instant();
         Product product = new Product("prod-" + products.nextProductNumber(), now);
         apply(product, input, now);
-        return Views.of(products.save(product));
+        // Flushed first: writing the lists raises the version, and the answer must carry the stored one.
+        return Views.of(products.saveAndFlush(product));
     }
 
+    /** With an expected version (nullable), refused if the product was edited since the admin loaded it. */
     @Transactional
-    public ProductView updateProduct(String id, ProductInput input) {
+    public ProductView updateProduct(String id, ProductInput input, Integer expectedVersion) {
         Product product = products.findById(id)
                 .orElseThrow(() -> new CatalogException(Reason.NOT_FOUND, "Product not found"));
+        if (expectedVersion != null && expectedVersion != product.getVersion()) {
+            throw new CatalogException(Reason.INVALID, CatalogException.EDITED_MEANWHILE);
+        }
         if (products.existsBySlugAndIdNot(input.slug(), id)) {
             throw new CatalogException(Reason.INVALID, "A product with this slug already exists");
         }

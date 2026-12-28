@@ -36,7 +36,7 @@ public final class Views {
 
     public record ProductView(String id, String slug, String sku, String name, String description,
             List<ProductImageView> images, Money price, Money compareAtPrice, List<ProductAttributeView> attributes,
-            List<CategoryView> categories, int stockAvailable) {
+            List<CategoryView> categories, int stockAvailable, int version) {
     }
 
     static CategoryView of(Category category) {
@@ -55,7 +55,7 @@ public final class Views {
                 price, compareAt,
                 product.getAttributes().stream().map(a -> new ProductAttributeView(a.getName(), a.getValue())).toList(),
                 product.getCategories().stream().sorted(Comparator.comparing(Category::getName)).map(Views::of).toList(),
-                product.getStockAvailable());
+                product.getStockAvailable(), Math.toIntExact(product.getVersion()));
     }
 
     private static ProductImageView of(ProductImage image) {

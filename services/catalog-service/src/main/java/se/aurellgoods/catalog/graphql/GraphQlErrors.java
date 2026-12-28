@@ -10,6 +10,7 @@ import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.ConstraintViolationException;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -46,6 +47,13 @@ public class GraphQlErrors {
     @GraphQlExceptionHandler
     GraphQLError duplicate(DataIntegrityViolationException ex, DataFetchingEnvironment env) {
         return GraphqlErrorBuilder.newError(env).errorType(ErrorType.BAD_REQUEST).message(DUPLICATE).build();
+    }
+
+    /** Two edits of one product at the same moment: the version column let only the first through. */
+    @GraphQlExceptionHandler
+    GraphQLError editedMeanwhile(OptimisticLockingFailureException ex, DataFetchingEnvironment env) {
+        return GraphqlErrorBuilder.newError(env).errorType(ErrorType.BAD_REQUEST)
+                .message(CatalogException.EDITED_MEANWHILE).build();
     }
 
     /** "createProduct.input.images[0].url" -> "input.images[0].url": drop the method name. */

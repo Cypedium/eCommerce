@@ -42,5 +42,6 @@ inventory:
   reservation-ttl: ${RESERVATION_TTL:15m}                      # CLAUDE.md §6
   expiry-interval: ${RESERVATION_EXPIRY_INTERVAL:30s}          # how often expired reservations are released
   topics:
+    payment-authorized: payment.authorized
     payment-captured: payment.captured
     payment-failed: payment.failed

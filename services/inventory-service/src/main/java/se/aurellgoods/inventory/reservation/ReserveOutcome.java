@@ -8,6 +8,7 @@ import java.util.UUID;
 /** The answer to ReserveStock. */
 public sealed interface ReserveOutcome {
 
+    /** @param expiresAt null if the payment is authorized: the reservation does not expire */
     record Reserved(UUID reservationId, Instant expiresAt) implements ReserveOutcome {
     }
 

@@ -16,14 +16,16 @@ import se.aurellgoods.platform.messaging.IdempotentConsumer;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The saga's payment outcomes (libs/contracts/events/payment.*.v1.schema.json): a captured payment sells the reserved
- * units; a failed payment releases them (compensation, within the 30 s the PRD allows).
+ * The saga's payment outcomes (libs/contracts/events/payment.*.v1.schema.json): an authorized payment keeps the
+ * reservation from expiring; a captured one sells the reserved units; a failed one releases them (compensation, within
+ * the 30 s the PRD allows).
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class PaymentEventsListener {
 
+    static final String AUTHORIZED_CONSUMER = "inventory-service.payment-authorized";
     static final String CAPTURED_CONSUMER = "inventory-service.payment-captured";
     static final String FAILED_CONSUMER = "inventory-service.payment-failed";
 
@@ -32,6 +34,12 @@ public class PaymentEventsListener {
     private final JsonMapper jsonMapper;
 
     record PaymentEvent(String orderId) {
+    }
+
+    @KafkaListener(topics = "${inventory.topics.payment-authorized}")
+    @Transactional
+    public void onAuthorized(ConsumerRecord<String, String> record) {
+        handle(record, AUTHORIZED_CONSUMER, reservations::hold);
     }
 
     @KafkaListener(topics = "${inventory.topics.payment-captured}")

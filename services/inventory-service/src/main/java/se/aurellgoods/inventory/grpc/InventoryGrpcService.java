@@ -104,13 +104,15 @@ public class InventoryGrpcService extends InventoryServiceGrpc.InventoryServiceI
     }
 
     private static ReserveStockResponse toResponse(ReserveOutcome.Reserved reserved) {
-        return ReserveStockResponse.newBuilder()
+        ReserveStockResponse.Builder builder = ReserveStockResponse.newBuilder()
                 .setResult(ReserveStockResponse.Result.RESERVED)
-                .setReservationId(reserved.reservationId().toString())
-                .setExpiresAt(Timestamp.newBuilder()
-                        .setSeconds(reserved.expiresAt().getEpochSecond())
-                        .setNanos(reserved.expiresAt().getNano()))
-                .build();
+                .setReservationId(reserved.reservationId().toString());
+        if (reserved.expiresAt() != null) {
+            builder.setExpiresAt(Timestamp.newBuilder()
+                    .setSeconds(reserved.expiresAt().getEpochSecond())
+                    .setNanos(reserved.expiresAt().getNano()));
+        }
+        return builder.build();
     }
 
     private static ReserveStockResponse toResponse(ReserveOutcome.InsufficientStock insufficient) {

@@ -31,7 +31,7 @@ If catalog-service or inventory-service does not answer, checkout returns 503; r
 
 ### Statuses
 
-`PLACED` → `STOCK_RESERVED` → `PAYMENT_CAPTURED` → `PACKED` → `SHIPPED`. The order can also end as `PAYMENT_FAILED`, or as `CANCELLED` (not enough stock, or not paid within 15 minutes). Stale and repeated events change nothing, and an ended order is never packed or shipped. Events on different topics can overtake each other, so `PACKED` and `SHIPPED` may skip steps: an order that is packed must have been paid. The overtaken event is then ignored, and its step is missing from the order's history.
+`PLACED` → `STOCK_RESERVED` → `PAYMENT_CAPTURED` → `PACKED` → `SHIPPED`. The order can also end as `PAYMENT_FAILED`, or as `CANCELLED` (not enough stock, or payment not approved within 15 minutes). Stale and repeated events change nothing, and an ended order is never packed or shipped. Events on different topics can overtake each other, so `PACKED` and `SHIPPED` may skip steps: an order that is packed must have been paid. The overtaken event is then ignored, and its step is missing from the order's history.
 
 ## Events
 
@@ -39,6 +39,7 @@ If catalog-service or inventory-service does not answer, checkout returns 503; r
 | --- | --- | --- | --- |
 | Publishes | `order.placed` | Starts payment authorization. No email or address. | [v1](../../libs/contracts/events/order.placed.v1.schema.json) |
 | Consumes | `inventory.reservation-failed` | `CANCELLED` | [v1](../../libs/contracts/events/inventory.reservation-failed.v1.schema.json) |
+| Consumes | `payment.authorized` | The order no longer times out. The status does not change. | [v1](../../libs/contracts/events/payment.authorized.v1.schema.json) |
 | Consumes | `payment.captured` | `PAYMENT_CAPTURED` | [v1](../../libs/contracts/events/payment.captured.v1.schema.json) |
 | Consumes | `payment.failed` | `PAYMENT_FAILED` (inventory-service releases the stock) | [v1](../../libs/contracts/events/payment.failed.v1.schema.json) |
 | Consumes | `fulfillment.packed` | `PACKED` | [v1](../../libs/contracts/events/fulfillment.packed.v1.schema.json) |
@@ -46,7 +47,7 @@ If catalog-service or inventory-service does not answer, checkout returns 503; r
 
 Consumer group `order-service`. Duplicates are skipped by `event-id`. Malformed events, and events for unknown orders, are logged without their payload and skipped.
 
-**Saga timeout:** every 30 s, orders still waiting for payment after 15 minutes are cancelled and their stock released over gRPC. Every pod runs the job; `for update skip locked` shares the work.
+**Saga timeout:** every 30 s, orders still waiting for payment after 15 minutes are cancelled and their stock released over gRPC. Every pod runs the job; `for update skip locked` shares the work. Orders with an authorized payment (`payment_authorized_at`) are left alone, because payment-service always ends those with `payment.captured` or `payment.failed` ([ADR 0011](../../docs/adr/0011-payment-authorized-event.md)).
 
 ## Calls to other services
 

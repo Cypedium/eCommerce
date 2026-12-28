@@ -39,7 +39,7 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - The two arrive independently: the shopper's approval through Klarna, `inventory.stock-reserved` through Kafka.
    - Whichever comes second triggers the capture. A row lock per payment keeps it single.
 6. **The deadline counts from the order's `placedAt`.**
-   - The rule is the same 15 minutes as order-service's saga timeout (CLAUDE.md §6), so both give up at the same time.
+   - It is 14 minutes, one less than order-service's saga timeout (CLAUDE.md §6), so that `payment.authorized` arrives before the order is cancelled (changed 2026-12-28, [ADR 0011](0011-payment-authorized-event.md)). Before, both were 15 minutes.
    - A late or replayed `order.placed` never opens a new payment window. It fails as `EXPIRED` without a Klarna session.
    - An approval that arrives after the deadline is not used.
    - An authorized payment never expires: capture only waits for stock.

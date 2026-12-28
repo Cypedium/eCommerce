@@ -78,6 +78,7 @@ Most of this does not exist yet. Create folders only as the task needs them, fol
 | `order.placed` | order-service | payment authorization |
 | `inventory.stock-reserved` | inventory-service | payment capture |
 | `inventory.reservation-failed` | inventory-service | order cancelled |
+| `payment.authorized` | payment-service | saga timeout and reservation expiry stopped ([ADR 0011](docs/adr/0011-payment-authorized-event.md)) |
 | `payment.captured` | payment-service | pick job enqueued |
 | `payment.failed` | payment-service | stock released (compensation) |
 | `fulfillment.packed` | fulfillment-service | label request |
@@ -89,7 +90,7 @@ All topics are keyed by `orderId`. Every service must follow these reliability r
 - **Idempotent consumers**: store processed event IDs; ignore duplicates.
 - **Checkout is idempotent** via the `Idempotency-Key` header.
 - RabbitMQ queues: retry exchange (3 attempts, exponential backoff) + dead-letter queue.
-- Reservations expire after 15 min; a saga timeout job cancels orders stuck >15 min in one state and releases stock.
+- Reservations expire after 15 min; a saga timeout job cancels orders stuck >15 min in one state and releases stock. Exception: once the payment is authorized, both timers stop.
 
 ## 7. Security
 

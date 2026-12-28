@@ -130,7 +130,8 @@ class InventoryServiceIT {
     @BeforeAll
     static void createTopics() throws Exception {
         try (Admin admin = Admin.create(Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers()))) {
-            admin.createTopics(List.of(new NewTopic("payment.captured", 1, (short) 1),
+            admin.createTopics(List.of(new NewTopic("payment.authorized", 1, (short) 1),
+                    new NewTopic("payment.captured", 1, (short) 1),
                     new NewTopic("payment.failed", 1, (short) 1))).all().get();
         }
     }
@@ -398,6 +399,60 @@ class InventoryServiceIT {
         assertThat(stock(a)).containsExactly(5, 5);
     }
 
+    @Test
+    void anAuthorizedPaymentKeepsTheReservationUntilItIsCaptured() {
+        String a = product(5);
+        String order = orderId();
+        grpc("order-service").reserveStock(reserve(order, line(a, 3)));
+        jdbc.update("update reservation set expires_at = now() - interval '1 minute' where order_id = ?", order);
+
+        sendPayment("payment.authorized", order);
+        await(() -> !expires(order), "order " + order + " held");
+        expiryJob.releaseExpired();
+        ReserveStockResponse retry = grpc("order-service").reserveStock(reserve(order, line(a, 3)));
+
+        assertThat(retry.getResult()).isEqualTo(ReserveStockResponse.Result.RESERVED);
+        assertThat(retry.hasExpiresAt()).isFalse();
+        assertThat(expires(order)).as("a retry does not start the timer again").isFalse();
+        assertThat(stock(a)).containsExactly(5, 3);
+
+        sendPayment("payment.captured", order);
+        await(() -> "COMMITTED".equals(status(order)), "order " + order + " committed");
+        assertThat(stock(a)).containsExactly(2, 0);
+    }
+
+    @Test
+    void anAuthorizedPaymentThatFailsStillReleasesTheStock() {
+        String a = product(5);
+        String order = orderId();
+        grpc("order-service").reserveStock(reserve(order, line(a, 3)));
+        sendPayment("payment.authorized", order);
+        await(() -> !expires(order), "order " + order + " held");
+
+        sendPayment("payment.failed", order);
+
+        await(() -> "RELEASED".equals(status(order)), "order " + order + " released");
+        assertThat(stock(a)).containsExactly(5, 0);
+    }
+
+    @Test
+    void anAuthorizationAfterTheReservationEndedChangesNothing() {
+        String a = product(5);
+        String order = orderId();
+        grpc("order-service").reserveStock(reserve(order, line(a, 3)));
+        grpc("order-service").releaseStock(release(order));
+
+        sendPayment("payment.authorized", order);
+        String marker = orderId();
+        grpc("order-service").reserveStock(reserve(marker, line(product(1), 1)));
+        sendPayment("payment.authorized", marker);
+        await(() -> !expires(marker), "marker held after the late event");
+
+        assertThat(status(order)).isEqualTo("RELEASED");
+        assertThat(expires(order)).isTrue();
+        assertThat(stock(a)).containsExactly(5, 0);
+    }
+
     // ---- admin REST ----
 
     @Test
@@ -492,6 +547,11 @@ class InventoryServiceIT {
     private List<Integer> stock(String productId) {
         return jdbc.queryForObject("select on_hand, reserved from stock where product_id = ?",
                 (rs, row) -> List.of(rs.getInt(1), rs.getInt(2)), productId);
+    }
+
+    private boolean expires(String orderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "select expires_at is not null from reservation where order_id = ?", Boolean.class, orderId));
     }
 
     private String status(String orderId) {

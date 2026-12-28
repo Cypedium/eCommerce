@@ -95,6 +95,20 @@ public class ReservationService {
     }
 
     /**
+     * Payment authorized: the reservation no longer expires, however long the capture takes. payment-service always
+     * ends the payment, which sells or releases the units. Ignored if the reservation has already ended.
+     */
+    @Transactional
+    public void hold(String orderId) {
+        Optional<Reservation> active = reservations.lockByOrderId(orderId).filter(Reservation::isActive);
+        if (active.isEmpty()) {
+            log.info("Order {} has no active reservation to hold; authorization ignored", orderId);
+            return;
+        }
+        active.get().holdUntilPaid(clock.instant());
+    }
+
+    /**
      * Payment captured: the units are sold. If the reservation already expired, the units are taken from available
      * stock when possible; otherwise the order was oversold and needs an admin (logged as an error).
      */

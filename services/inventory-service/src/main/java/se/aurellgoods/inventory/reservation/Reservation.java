@@ -37,6 +37,7 @@ public class Reservation {
     @Enumerated(EnumType.STRING)
     private ReservationStatus status;
 
+    /** Null once the payment is authorized: the units are held until it is captured or fails. */
     @Column(name = "expires_at")
     private Instant expiresAt;
 
@@ -94,8 +95,16 @@ public class Reservation {
         return status == ReservationStatus.RESERVED;
     }
 
+    /** A reservation held for an authorized payment stays without a deadline. */
     void renew(Instant expiresAt, Instant now) {
-        this.expiresAt = expiresAt;
+        if (this.expiresAt != null) {
+            this.expiresAt = expiresAt;
+            this.updatedAt = now;
+        }
+    }
+
+    void holdUntilPaid(Instant now) {
+        this.expiresAt = null;
         this.updatedAt = now;
     }
 

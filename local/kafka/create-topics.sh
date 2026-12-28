@@ -10,6 +10,7 @@ for topic in \
   inventory.stock-reserved \
   inventory.reservation-failed \
   inventory.stock-changed \
+  payment.authorized \
   payment.captured \
   payment.failed \
   fulfillment.packed \

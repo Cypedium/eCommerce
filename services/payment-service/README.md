@@ -21,17 +21,17 @@ Contract: [libs/contracts/openapi/payment-service.v1.yaml](../../libs/contracts/
 | --- | --- |
 | `PENDING` | `order.placed` received; the Klarna session is being created. |
 | `AWAITING_SHOPPER` | The payment page is ready (`nextAction`). |
-| `AUTHORIZED` | The shopper approved and Klarna created an order. Waiting for `inventory.stock-reserved`. |
+| `AUTHORIZED` | The shopper approved and Klarna created an order; `payment.authorized` published. Waiting for `inventory.stock-reserved`. |
 | `CAPTURED` | Money captured; `payment.captured` published. |
-| `FAILED` | `failureReason`: `DECLINED`, `CANCELLED` (by the shopper), `EXPIRED` (not paid within 15 minutes of the order), `REJECTED` (Klarna's fraud check) or `ERROR` (Klarna refused the request; see [Klarna errors](#klarna-errors)). `payment.failed` is published. |
+| `FAILED` | `failureReason`: `DECLINED`, `CANCELLED` (by the shopper), `EXPIRED` (not approved within 14 minutes of the order), `REJECTED` (Klarna's fraud check) or `ERROR` (Klarna refused the request; see [Klarna errors](#klarna-errors)). `payment.failed` is published. |
 
-Capture needs both the authorization and the stock reservation, in either order. An authorized payment never expires. The authorization is committed before the capture starts, so a crash during capture leads to a repeated capture with the same idempotency key, never to a charged order that fails.
+Capture needs both the authorization and the stock reservation, in either order. An authorized payment never expires. `payment.authorized` tells order-service and inventory-service to stop their 15-minute timers, however long the capture takes. The payment deadline is a minute shorter than those timers, so that the event arrives in time ([ADR 0011](../../docs/adr/0011-payment-authorized-event.md)). The authorization is committed before the capture starts, so a crash during capture leads to a repeated capture with the same idempotency key, never to a charged order that fails.
 
 ### Klarna errors
 
 | Klarna answers | payment-service |
 | --- | --- |
-| 5xx, timeout, 401, 408, 429 | Tries again on the next sweep. A payment that is not authorized yet still expires after 15 minutes. |
+| 5xx, timeout, 401, 408, 429 | Tries again on the next sweep. A payment that is not authorized yet still expires after 14 minutes. |
 | Other 4xx, before capture | Fails the payment as `ERROR`. |
 | Other 4xx, on capture | Reads the Klarna order. Already captured: `CAPTURED`. Not captured: cancels it and fails as `ERROR`. No answer: stays `AUTHORIZED` and tries again. |
 
@@ -43,6 +43,7 @@ With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged
 | --- | --- | --- | --- |
 | Consumes | `order.placed` | Creates the payment and opens the Klarna session | [v1](../../libs/contracts/events/order.placed.v1.schema.json) |
 | Consumes | `inventory.stock-reserved` | Remembers that the stock is held; captures if already authorized | [v1](../../libs/contracts/events/inventory.stock-reserved.v1.schema.json) |
+| Publishes | `payment.authorized` | order-service no longer times the order out; inventory-service keeps the reservation | [v1](../../libs/contracts/events/payment.authorized.v1.schema.json) |
 | Publishes | `payment.captured` | order-service: `PAYMENT_CAPTURED`; inventory-service commits the reservation | [v1](../../libs/contracts/events/payment.captured.v1.schema.json) |
 | Publishes | `payment.failed` | order-service: `PAYMENT_FAILED`; inventory-service releases the stock | [v1](../../libs/contracts/events/payment.failed.v1.schema.json) |
 
@@ -92,7 +93,7 @@ The platform tables live in the `platform` schema. Payments store the shopper's 
 | `PAYMENT_PUBLIC_URL` | `http://localhost:8104` | How the internet reaches payment-service. Klarna's status callback and the simulator page use it. |
 | `KLARNA_BASE_URL` | `https://api.playground.klarna.com` | Klarna API. Stay on the Playground. |
 | `KLARNA_USERNAME`, `KLARNA_PASSWORD` | — | Klarna API credentials. Read from the repo's `.env` locally, from Key Vault in Azure. |
-| `PAYMENT_TIMEOUT`, `PAYMENT_SWEEP_INTERVAL` | `15m`, `10s` | How long after the order the shopper may pay; how often the sweep runs |
+| `PAYMENT_TIMEOUT`, `PAYMENT_SWEEP_INTERVAL` | `14m`, `10s` | How long after the order the shopper may approve the payment. Keep it at least a minute below order-service's `SAGA_TIMEOUT` and inventory-service's `RESERVATION_TTL`; how often the sweep runs |
 | `PAYMENT_WORKERS`, `PAYMENT_SWEEP_WORKERS` | `4`, `2` | Threads per pod that call Klarna for new events and for the sweep. Each busy one holds a database connection, so keep their sum well below the pool size of 15. |
 
 ## Run locally
@@ -119,6 +120,7 @@ To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARN
   - the payment page and the order data sent to Klarna
   - capture once, whether the approval or the stock reservation comes first
   - the sweep without a callback, also behind 100 older open payments
+  - `payment.authorized` once, before the capture, and never for a rejected or late approval
   - the callback secret
   - decline, cancel, fraud rejection, outages and refusals
   - a crash after capture, captures with a lost answer, and refused captures

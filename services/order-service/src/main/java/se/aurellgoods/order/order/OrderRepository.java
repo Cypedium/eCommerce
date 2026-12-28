@@ -27,10 +27,11 @@ public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecific
     @Query(value = "select nextval('order_number_seq')", nativeQuery = true)
     long nextNumber();
 
-    /** Orders waiting for payment since before {@code cutoff}; rows other pods hold are skipped. */
+    /** Orders waiting for the shopper to pay since before {@code cutoff}, so not authorized ones; rows other pods hold are skipped. */
     @Query(value = """
             select id from orders
             where status in ('PLACED', 'STOCK_RESERVED') and updated_at < :cutoff
+                and payment_authorized_at is null
             order by updated_at
             limit :limit
             for update skip locked""", nativeQuery = true)

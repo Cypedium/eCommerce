@@ -28,6 +28,7 @@ order-service owns carts, checkout and the order saga's state (CLAUDE.md §4). A
 6. **`returnUrl` must be one of the storefront's origins** (`STOREFRONT_ORIGINS`), without user info or fragment. order-service adds the `orderId` query parameter. The payment page therefore cannot be turned into an open redirect.
 7. **The saga timeout covers only orders waiting for payment** (`PLACED`, `STOCK_RESERVED`).
    - After 15 minutes they are cancelled and their stock released over gRPC. inventory-service also expires the reservation on its own.
+   - Orders with an authorized payment are not cancelled either ([ADR 0011](0011-payment-authorized-event.md)).
    - Paid orders are never cancelled by the timer. Packing is a manual step and may take hours.
 8. **Forward-only state changes.**
    - Each saga step checks the current status, so stale and duplicate events change nothing.

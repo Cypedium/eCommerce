@@ -8,14 +8,14 @@ Contract: [libs/contracts/grpc/inventory.v1.proto](../../libs/contracts/grpc/inv
 
 | RPC | Notes |
 | --- | --- |
-| `ReserveStock(order_id, lines)` | All or nothing. Returns `RESERVED` with `reservation_id` and `expires_at` (15 min), or `INSUFFICIENT_STOCK` with a `shortages` list. Duplicate product lines are added together. |
+| `ReserveStock(order_id, lines)` | All or nothing. Returns `RESERVED` with `reservation_id` and `expires_at` (15 min; empty once payment is authorized), or `INSUFFICIENT_STOCK` with a `shortages` list. Duplicate product lines are added together. |
 | `ReleaseStock(order_id, reason)` | Gives a `RESERVED` order's units back. `released: false` if there is nothing to release (unknown, already released, expired or sold). |
 
 - **Auth:** a client-credentials JWT in the `authorization` metadata (`Bearer …`), with scope `inventory.reserve`.
   - No token or an invalid token gives `UNAUTHENTICATED`.
   - A token without the scope gives `PERMISSION_DENIED`.
   - The scope applies to every service on the port, including gRPC reflection and health.
-- **Idempotent by `order_id`:** a retried `ReserveStock` returns the first answer, `RESERVED` or `INSUFFICIENT_STOCK`, with the same `reservation_id`. It does not check stock again. While the reservation is active, a retry gives it a full 15 minutes again.
+- **Idempotent by `order_id`:** a retried `ReserveStock` returns the first answer, `RESERVED` or `INSUFFICIENT_STOCK`, with the same `reservation_id`. It does not check stock again. While the reservation is active, a retry gives it a full 15 minutes again, unless its payment is authorized: then it does not expire.
 - **`FAILED_PRECONDITION`** if the order ID was used with other lines, or its reservation has expired, been released or been paid. Nothing is reserved. order-service then needs a new order ID.
 - **Validation:** `INVALID_ARGUMENT` for blank IDs or IDs over 64 characters, more than 100 lines, a quantity outside 1–999, or a reason over 200 characters.
 - **Concurrency:** stock rows are locked in product-ID order (`SELECT … FOR UPDATE`), so two shoppers buying the last unit cannot both get it, and concurrent orders cannot deadlock.
@@ -39,10 +39,10 @@ Errors are RFC 7807 problem details:
 
 | Status | Meaning | Next |
 | --- | --- | --- |
-| `RESERVED` | Units held for the order until `expires_at` | `COMMITTED`, `RELEASED` or `EXPIRED` |
+| `RESERVED` | Units held for the order until `expires_at`. After `payment.authorized` it is empty, and the units are held until the payment is captured or fails ([ADR 0011](../../docs/adr/0011-payment-authorized-event.md)). | `COMMITTED`, `RELEASED` or `EXPIRED` |
 | `FAILED` | Not enough stock; kept so a retry gets the same answer | final |
 | `RELEASED` | `ReleaseStock` or `payment.failed` | `COMMITTED` (late capture) |
-| `EXPIRED` | Not paid within 15 minutes. A job checks every 30 s (`for update skip locked`, so several pods can run it). | `COMMITTED` (late capture) |
+| `EXPIRED` | Payment not authorized within 15 minutes. A job checks every 30 s (`for update skip locked`, so several pods can run it). | `COMMITTED` (late capture) |
 | `COMMITTED` | Paid; the units are sold and leave `on_hand` | final |
 
 A payment captured after the reservation was released or expired still sells the units if they are available. If they are gone, the service logs an error for an admin and does not oversell.
@@ -56,6 +56,7 @@ The service publishes through the platform outbox in the same transaction as the
 | Publishes | `inventory.stock-changed` | `productId` | [v1](../../libs/contracts/events/inventory.stock-changed.v1.schema.json): new `available` after every reserve, release, sale or admin change |
 | Publishes | `inventory.stock-reserved` | `orderId` | [v1](../../libs/contracts/events/inventory.stock-reserved.v1.schema.json): triggers payment capture |
 | Publishes | `inventory.reservation-failed` | `orderId` | [v1](../../libs/contracts/events/inventory.reservation-failed.v1.schema.json): with the shortages; the order is cancelled |
+| Consumes | `payment.authorized` (group `inventory-service`) | `orderId` | [v1](../../libs/contracts/events/payment.authorized.v1.schema.json): the reservation no longer expires |
 | Consumes | `payment.captured` (group `inventory-service`) | `orderId` | [v1](../../libs/contracts/events/payment.captured.v1.schema.json): commits the reservation |
 | Consumes | `payment.failed` (group `inventory-service`) | `orderId` | [v1](../../libs/contracts/events/payment.failed.v1.schema.json): releases the reservation (saga compensation) |
 
@@ -103,5 +104,5 @@ The admin endpoint works with an admin user's token from the `shop` realm. The r
 - all-or-nothing reservations and idempotent retries, including renewed, ended and changed reservations
 - eight shoppers racing for the last unit
 - release and expiry
-- `payment.captured` and `payment.failed` from Kafka, including late, duplicate and malformed events
+- `payment.authorized`, `payment.captured` and `payment.failed` from Kafka, including late, duplicate and malformed events
 - the events in the outbox

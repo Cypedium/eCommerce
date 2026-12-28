@@ -52,6 +52,15 @@ public class OrderSaga {
         return moved;
     }
 
+    /** Not a status of its own: it only stops the timeout until the payment is captured or fails. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void paymentAuthorized(UUID orderId) {
+        boolean noted = orders.lockById(orderId).map(order -> order.paymentAuthorized(clock.instant())).orElse(false);
+        if (!noted) {
+            log.info("Order {} is unknown or no longer waiting for payment; authorization ignored", orderId);
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean ship(UUID orderId, String trackingNumber, String trackingUrl) {
         boolean moved = advance(orderId, OrderStatus.SHIPPED, null);
@@ -61,7 +70,7 @@ public class OrderSaga {
         return moved;
     }
 
-    /** Orders waiting for payment for too long; locked for the caller's transaction. */
+    /** Orders whose shopper has not approved the payment in time; locked for the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> cancelTimedOut(java.time.Duration timeout, int limit) {
         List<UUID> timedOut = orders.claimTimedOut(clock.instant().minus(timeout), limit);

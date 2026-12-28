@@ -116,7 +116,10 @@ sequenceDiagram
     P-->>S: nextAction: Klarna page
     S->>K: pays on Klarna's page
     K--)P: status callback (or the 10 s sweep finds it)
-    P->>K: authorize, then capture (idempotency key)
+    P->>K: authorize
+    P--)O: payment.authorized → saga timeout stops
+    P--)I: payment.authorized → reservation no longer expires
+    P->>K: capture (idempotency key)
     P--)O: payment.captured → PAYMENT_CAPTURED
     P--)I: payment.captured → reservation COMMITTED
     P--)F: payment.captured
@@ -135,6 +138,7 @@ sequenceDiagram
 | Checkout | `POST /v1/checkout` | order-service | Reserves stock over gRPC, stores the order as `STOCK_RESERVED`, publishes `order.placed` |
 | Stock held | gRPC reserve | inventory-service | `inventory.stock-reserved` → payment-service may capture once authorized |
 | Order placed | `order.placed` | order-service | payment-service creates the payment and the Klarna session |
+| Approved | `payment.authorized` | payment-service | order-service and inventory-service stop their 15-minute timers |
 | Paid | `payment.captured` | payment-service | order-service `PAYMENT_CAPTURED`; inventory commits the units; fulfillment-service queues the pick job |
 | Picked | `fulfillment.pick` (RabbitMQ) | fulfillment-service | Its own worker opens the pick job |
 | Packed | Warehouse click | fulfillment-service | `fulfillment.packed`: order-service `PACKED`; fulfillment-service queues `label.request` |
@@ -149,7 +153,8 @@ Payment capture needs two independent inputs, the shopper's approval through Kla
 | --- | --- |
 | Not enough stock | Checkout answers 409 with the shortages; no order is stored. inventory-service stores the failed reservation, so a retry gets the same answer. |
 | Payment declined, cancelled, rejected by fraud check, or refused by Klarna | `payment.failed` with a reason. inventory releases the units; order-service shows `PAYMENT_FAILED`. |
-| Shopper never pays | Three timers end it after 15 minutes: the payment fails as `EXPIRED` (counted from the order's `placedAt`), the order is `CANCELLED` and its stock released over gRPC, and the reservation expires in inventory-service. Whichever fires first wins; the others become no-ops because states only move forward. |
+| Shopper never pays | Three timers end it: after 14 minutes the payment fails as `EXPIRED` (counted from the order's `placedAt`); after 15 minutes the order is `CANCELLED` and its stock released over gRPC, and the reservation expires in inventory-service. Whichever fires first wins; the others become no-ops because states only move forward. |
+| Payment approved, but the capture is slow | `payment.authorized` has stopped the order's and the reservation's timers, so both wait until the payment is captured or fails ([ADR 0011](adr/0011-payment-authorized-event.md)). |
 | Payment captured after the order was cancelled | inventory sells the units if they are still free, or logs an error without overselling. order-service and fulfillment-service log an error for an admin, and no pick job is opened. Refunds are P2. |
 | Late or repeated events | Ignored. Each consumer checks the current state (forward-only) and skips event IDs it has seen. |
 | Events that overtake each other (different topics) | order-service accepts `fulfillment.packed` and `fulfillment.shipped` even before `payment.captured`, since only paid orders are packed. The overtaken event is ignored when it arrives. |
@@ -162,7 +167,7 @@ stateDiagram-v2
     [*] --> STOCK_RESERVED: checkout (PLACED recorded first)
     STOCK_RESERVED --> PAYMENT_CAPTURED: payment.captured
     STOCK_RESERVED --> PAYMENT_FAILED: payment.failed
-    STOCK_RESERVED --> CANCELLED: 15 min without payment
+    STOCK_RESERVED --> CANCELLED: 15 min without an authorized payment
     STOCK_RESERVED --> PACKED: fulfillment.packed (overtook the payment)
     STOCK_RESERVED --> SHIPPED: fulfillment.shipped (overtook the payment)
     PAYMENT_CAPTURED --> PACKED: fulfillment.packed
@@ -221,8 +226,8 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | RabbitMQ work retries | fulfillment-service (`fulfillment.pick`, `label.result`) | 3 attempts: wait 10 s, then 1 min, then `<queue>.dlq`. Malformed or impossible items go to the DLQ at once. The wait is a per-message TTL on `<queue>.retry.<n>`, reached through the `work.retry` exchange ([amqp contracts](../libs/contracts/amqp/README.md)). |
 | Kafka listener backoff ([ADR 0007](adr/0007-kafka-listener-retries.md)) | Every consuming service (platform-starter) | 1 s, doubling, at most 1 min apart, without limit. The records behind a failing one on the same partition wait, so per-order order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause. Listeners skip malformed events themselves and throw only for failures that can heal. |
 | Payment sweep | payment-service | Every 10 s: open payments are advanced. Covers lost callbacks, Klarna outages and local runs. |
-| Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled |
-| Reservation expiry | inventory-service | Every 30 s: reservations past `expires_at` (15 min) |
+| Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled, unless their payment is authorized |
+| Reservation expiry | inventory-service | Every 30 s: reservations past `expires_at` (15 min; cleared when the payment is authorized) |
 | Outbox relay | Every publishing service | Woken by each commit that wrote an event, so events leave at once; also polls every 500 ms to catch rows a wake-up missed (another pod held the lock, or a pod died before sending). Published rows are deleted after 7 days. |
 | Processed event cleanup | Every service with a database | Hourly, in every pod: deletes idempotency records (`platform.processed_event`) older than 30 days, in batches. 30 days is longer than Kafka keeps a record (7 days), so no duplicate can arrive after its ID is gone. |
 

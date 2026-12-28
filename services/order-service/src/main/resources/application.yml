@@ -69,6 +69,7 @@ order:
   timeout-interval: ${SAGA_TIMEOUT_INTERVAL:30s}
   topics:
     reservation-failed: inventory.reservation-failed
+    payment-authorized: payment.authorized
     payment-captured: payment.captured
     payment-failed: payment.failed
     packed: fulfillment.packed

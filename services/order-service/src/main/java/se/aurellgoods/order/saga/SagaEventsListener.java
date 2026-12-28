@@ -41,6 +41,12 @@ public class SagaEventsListener {
         handle(record, event -> saga.advance(orderId(event), OrderStatus.CANCELLED, "Not enough stock."));
     }
 
+    @KafkaListener(topics = "${order.topics.payment-authorized}")
+    @Transactional
+    public void onPaymentAuthorized(ConsumerRecord<String, String> record) {
+        handle(record, event -> saga.paymentAuthorized(orderId(event)));
+    }
+
     @KafkaListener(topics = "${order.topics.payment-captured}")
     @Transactional
     public void onPaymentCaptured(ConsumerRecord<String, String> record) {

@@ -15,7 +15,8 @@ import se.aurellgoods.order.checkout.InventoryClient;
 import se.aurellgoods.order.clients.DependencyUnavailableException;
 
 /**
- * CLAUDE.md §6: an order stuck waiting for payment for more than 15 minutes is cancelled and its stock released.
+ * CLAUDE.md §6: an order stuck waiting for payment for more than 15 minutes is cancelled and its stock released,
+ * unless the shopper has approved the payment (payment.authorized): then payment-service finishes it.
  * Runs in every pod; {@code for update skip locked} shares the work. inventory-service also expires the reservation
  * on its own, so a failed release here is only logged.
  */

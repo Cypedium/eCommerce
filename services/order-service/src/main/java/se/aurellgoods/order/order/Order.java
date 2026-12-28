@@ -58,6 +58,9 @@ public class Order {
     @Column(name = "tracking_url")
     private String trackingUrl;
 
+    @Column(name = "payment_authorized_at")
+    private Instant paymentAuthorizedAt;
+
     @Column(name = "created_at")
     private Instant createdAt;
 
@@ -102,6 +105,15 @@ public class Order {
         status = next;
         updatedAt = now;
         history.add(new StatusChange(next, now, detail));
+        return true;
+    }
+
+    /** The shopper approved the payment: the order no longer times out. Returns false if that is known or too late. */
+    public boolean paymentAuthorized(Instant now) {
+        if (paymentAuthorizedAt != null || !OrderStatus.AWAITING_PAYMENT.contains(status)) {
+            return false;
+        }
+        paymentAuthorizedAt = now;
         return true;
     }
 

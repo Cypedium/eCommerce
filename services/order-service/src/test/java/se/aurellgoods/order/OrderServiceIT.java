@@ -81,8 +81,8 @@ class OrderServiceIT {
         Containers.start(POSTGRES, KAFKA, REDIS);
     }
 
-    static final List<String> SAGA_TOPICS = List.of("inventory.reservation-failed", "payment.captured",
-            "payment.failed", "fulfillment.packed", "fulfillment.shipped");
+    static final List<String> SAGA_TOPICS = List.of("inventory.reservation-failed", "payment.authorized",
+            "payment.captured", "payment.failed", "fulfillment.packed", "fulfillment.shipped");
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
     private static final String RETURN_URL = "http://localhost:3000/checkout/return";
 
@@ -630,7 +630,65 @@ class OrderServiceIT {
                 .path("detail").asString()).contains("not completed in time");
     }
 
+    @Test
+    void anAuthorizedPaymentStopsTheTimeoutUntilItIsCaptured() {
+        String orderId = placeOrder("anna");
+        sendOrderEvent("payment.authorized", orderId);
+        awaitAuthorized(orderId);
+        makeOld(orderId);
+
+        timeoutJob.cancelTimedOut();
+
+        assertThat(status(orderId)).isEqualTo("STOCK_RESERVED");
+        assertThat(FAKES.releasedOrders).doesNotContain(orderId);
+        sendOrderEvent("payment.captured", orderId);
+        awaitStatus(orderId, "PAYMENT_CAPTURED");
+    }
+
+    @Test
+    void anAuthorizedPaymentMayStillFail() {
+        String orderId = placeOrder("anna");
+        sendOrderEvent("payment.authorized", orderId);
+        awaitAuthorized(orderId);
+
+        sendOrderEvent("payment.failed", orderId);
+
+        awaitStatus(orderId, "PAYMENT_FAILED");
+    }
+
+    @Test
+    void aLateAuthorizationDoesNotReviveACancelledOrder() {
+        String orderId = placeOrder("anna");
+        makeOld(orderId);
+        timeoutJob.cancelTimedOut();
+
+        sendOrderEvent("payment.authorized", orderId);
+        String marker = placeOrder("anna");
+        send("payment.authorized", orderId, UUID.randomUUID(), "{\"orderId\":\"" + marker + "\"}");
+        awaitAuthorized(marker);
+
+        assertThat(status(orderId)).isEqualTo("CANCELLED");
+        assertThat(authorized(orderId)).isFalse();
+    }
+
     // ---- helpers ----
+
+    private static void sendOrderEvent(String topic, String orderId) {
+        send(topic, orderId, UUID.randomUUID(), "{\"orderId\":\"" + orderId + "\"}");
+    }
+
+    private void makeOld(String orderId) {
+        jdbc.update("update orders set updated_at = now() - interval '16 minutes' where id = ?::uuid", orderId);
+    }
+
+    private boolean authorized(String orderId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "select payment_authorized_at is not null from orders where id = ?::uuid", Boolean.class, orderId));
+    }
+
+    private void awaitAuthorized(String orderId) {
+        await(() -> authorized(orderId), "order " + orderId + " authorized");
+    }
 
     /** Waits until the events already sent with this key are handled: a new order's event follows them in the partition. */
     private void awaitEarlierEvents(String topic, String key, String markerStatus) {

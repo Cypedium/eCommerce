@@ -61,6 +61,7 @@ ecommerce-platform/
 ├── docs/
 │   ├── adr/             # architecture decision records
 │   └── test-reports/    # nightly testreport-YYMMDD.md files
+├── .claude/agents/      # Claude Code subagents: saga-reviewer, test-runner
 ├── .github/workflows/   # CI per service and frontend, plus nightly-tests.yml
 ├── docker-compose.yml
 └── pom.xml

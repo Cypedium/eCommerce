@@ -10,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -64,12 +63,10 @@ public class PickWorker {
                         line.quantity()))
                 .toList();
         OrderClient.Address address = order.shippingAddress();
-        try {
-            pickJobs.open(orderId, order.number(), lines, new ShippingAddress(address.fullName(), address.street(),
-                    address.postalCode(), address.city(), address.country(), address.email(), address.phone()));
-        } catch (DataIntegrityViolationException e) {
-            log.info("Pick job for order {} was opened concurrently", orderId);
-        }
+        // A concurrent duplicate fails on the unique order ID; its retry finds the job. Data that does not fit the table
+        // fails every attempt and ends in the dead-letter queue.
+        pickJobs.open(orderId, order.number(), lines, new ShippingAddress(address.fullName(), address.street(),
+                address.postalCode(), address.city(), address.country(), address.email(), address.phone()));
     }
 
     private UUID orderId(Message message) {

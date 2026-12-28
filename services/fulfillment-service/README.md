@@ -42,7 +42,7 @@ Unknown job IDs, and IDs that are not UUIDs, give 404; the role is checked first
 
 - Kafka consumer group `fulfillment-service`. Malformed events are logged without their payload and skipped.
 - **Retries:** a RabbitMQ work item that fails is retried twice, after 10 s and then 1 min, and then moved to `<queue>.dlq` (CLAUDE.md §6). An item that can never succeed goes to the dead-letter queue at once: a malformed message, an order order-service does not know, or a result for an order that is not packed. The topology is described in [libs/contracts/amqp](../../libs/contracts/amqp/README.md).
-- **Dead letters** stay until an operator moves them back, for example with **Move messages** in the RabbitMQ management UI (http://localhost:15672). That button needs the `rabbitmq_shovel` and `rabbitmq_shovel_management` plugins. Their `x-failure` header names the exception, never the content.
+- **Dead letters** stay until an operator moves them back, for example with **Move messages** in the RabbitMQ management UI (http://localhost:15672). That button needs the `rabbitmq_shovel` and `rabbitmq_shovel_management` plugins. Their `x-failure` header names the exception, never the content. An item that is moved back gets all three attempts again.
 
 ## Carrier
 

@@ -52,8 +52,10 @@ public class WorkRunner {
         }
     }
 
+    /** Without the attempt count: an item that an operator moves back gets all its attempts again. */
     private void deadLetter(String queue, Message message, RuntimeException cause) {
         Message copy = MessageBuilder.fromClonedMessage(message)
+                .removeHeader(WorkQueues.ATTEMPT_HEADER)
                 .setHeader(WorkQueues.FAILURE_HEADER, cause.getClass().getSimpleName())
                 .build();
         publisher.confirmed(WorkQueues.DEAD_LETTER_EXCHANGE, WorkQueues.deadLetterQueue(queue), copy);

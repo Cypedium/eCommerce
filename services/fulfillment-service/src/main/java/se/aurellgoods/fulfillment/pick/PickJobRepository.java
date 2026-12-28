@@ -24,4 +24,9 @@ public interface PickJobRepository extends JpaRepository<PickJob, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from PickJob j where j.id = :id")
     Optional<PickJob> lockById(UUID id);
+
+    /** Serializes the label results of one order across pods. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select j from PickJob j where j.orderId = :orderId")
+    Optional<PickJob> lockByOrderId(UUID orderId);
 }

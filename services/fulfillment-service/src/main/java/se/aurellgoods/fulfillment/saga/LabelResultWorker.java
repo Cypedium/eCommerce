@@ -39,7 +39,7 @@ public class LabelResultWorker {
 
     private void record(Message message) {
         LabelResult result = parse(message);
-        // A concurrent duplicate fails on the primary key and is retried; the retry finds the shipment and stops.
+        // A duplicate result, concurrent or later, finds the shipment and changes nothing.
         shipments.labelBooked(UUID.fromString(result.orderId()), result.carrier(), result.trackingNumber(),
                 shorterThan(result.trackingUrl(), MAX_URL), shorterThan(result.labelUrl(), MAX_URL));
     }

@@ -93,7 +93,7 @@ docker compose up -d --wait                                   # repo root
 
 DevTools restarts the service when its classes change, as in catalog-service.
 
-The admin endpoint works with an admin user's token from the `shop` realm. The realm has no client with the `inventory.reserve` scope yet; it arrives with order-service, the first caller.
+The admin endpoint works with an admin user's token from the `shop` realm. For gRPC, the realm's `order-service` client has the `inventory.reserve` scope.
 
 ## Tests
 

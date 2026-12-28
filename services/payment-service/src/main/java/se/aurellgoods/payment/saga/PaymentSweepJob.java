@@ -18,14 +18,12 @@ import se.aurellgoods.payment.payment.PaymentRepository;
 @RequiredArgsConstructor
 public class PaymentSweepJob {
 
-    static final int BATCH = 100;
-
     private final PaymentRepository payments;
     private final PaymentProcessor processor;
 
     @Scheduled(fixedDelayString = "${payment.sweep-interval:10s}", initialDelayString = "${payment.sweep-interval:10s}")
     public void sweep() {
-        for (var paymentId : payments.findOpen(BATCH)) {
+        for (var paymentId : payments.findOpen()) {
             try {
                 processor.advance(paymentId);
             } catch (RuntimeException e) {

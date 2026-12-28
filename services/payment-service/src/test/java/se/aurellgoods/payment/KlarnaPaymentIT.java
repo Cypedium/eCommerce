@@ -158,6 +158,19 @@ class KlarnaPaymentIT extends PaymentITSupport {
     }
 
     @Test
+    void sweepReachesPaymentsBehindManyOlderOpenOnes() {
+        UUID orderId = approvedWithStock();
+        abandonedOlderPayments(100);
+        try {
+            sweep.sweep();
+        } finally {
+            jdbc.update("delete from payment where order_number = 'ABANDONED'");
+        }
+
+        assertCapturedOnce(orderId);
+    }
+
+    @Test
     void callbackNeedsTheRightSecretButNoToken() {
         UUID orderId = UUID.randomUUID();
         placeOrder(orderId, "anna-sub");
@@ -394,6 +407,20 @@ class KlarnaPaymentIT extends PaymentITSupport {
         awaitStatus(orderId, "AWAITING_SHOPPER");
         KLARNA.shopper(sessionId(orderId), "COMPLETED");
         return orderId;
+    }
+
+    /** Shoppers who left Klarna's page open, before every other payment. */
+    private void abandonedOlderPayments(int count) {
+        for (int i = 0; i < count; i++) {
+            UUID id = UUID.randomUUID();
+            KLARNA.shopper("abandoned-" + id, "WAITING");
+            jdbc.update("""
+                    insert into payment (id, order_id, order_number, customer_id, amount, currency, return_url, status,
+                        provider, provider_session_id, callback_token, order_placed_at, created_at, updated_at)
+                    values (?, ?, 'ABANDONED', 'bertil-sub', 100, 'SEK', ?, 'AWAITING_SHOPPER', 'klarna', ?, 'secret',
+                        now(), now() - interval '10 minutes', now())""",
+                    id, UUID.randomUUID(), RETURN_URL, "abandoned-" + id);
+        }
     }
 
     private void passDeadline(UUID orderId) {

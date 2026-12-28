@@ -50,7 +50,7 @@ With wrong Klarna credentials, payments wait and "Klarna answered 401" is logged
 - `order.placed` must match its contract, and its total must equal the sum of its lines. Anything else is logged without its payload and skipped.
 - Events go out through the transactional outbox. Klarna is called outside the transaction that records the event.
 
-**Sweep job:** every 10 s, payments that can still move are advanced: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. Every pod runs it; `for update skip locked` shares the work.
+**Sweep job:** every 10 s, all payments that can still move are advanced, oldest first: a missing session is created, Klarna is asked for the page status, an overdue payment is failed. That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`. Every pod runs it; `for update skip locked` shares the work.
 
 ## Providers
 
@@ -116,7 +116,7 @@ To use the real Klarna Playground instead, put `PAYMENT_PROVIDER=klarna`, `KLARN
 - **`KlarnaPaymentIT`** runs Postgres 19 and Kafka 4.4 via Testcontainers, and `FakeKlarna` (a JDK HTTP server checking Basic auth) in place of Klarna. It covers:
   - the payment page and the order data sent to Klarna
   - capture once, whether the approval or the stock reservation comes first
-  - the sweep without a callback
+  - the sweep without a callback, also behind 100 older open payments
   - the callback secret
   - decline, cancel, fraud rejection, outages and refusals
   - a crash after capture, captures with a lost answer, and refused captures

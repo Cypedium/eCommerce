@@ -21,13 +21,15 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query(value = "select * from payment where id = :id for update skip locked", nativeQuery = true)
     Optional<Payment> lockById(UUID id);
 
-    /** Payments that can still move, oldest first. */
+    /**
+     * Every payment that can still move, oldest first. No limit: the oldest ones stay open for up to 15 minutes, so a
+     * limited list would hide newer payments behind them.
+     */
     @Query(value = """
             select id from payment
             where status in ('PENDING', 'AWAITING_SHOPPER', 'AUTHORIZED')
-            order by created_at
-            limit :limit""", nativeQuery = true)
-    List<UUID> findOpen(int limit);
+            order by created_at""", nativeQuery = true)
+    List<UUID> findOpen();
 
     @Modifying
     @Query(value = "insert into reserved_order (order_id, reserved_at) values (:orderId, :at) on conflict do nothing",

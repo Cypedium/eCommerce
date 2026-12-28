@@ -26,7 +26,8 @@ payment-service owns payments and refunds (CLAUDE.md §4). It reacts to `order.p
    - A forged callback can therefore at most make us check a payment early.
    - `platform.security.public-paths` in platform-starter makes such paths token-free explicitly. Only payment-service uses it.
 4. **A sweep job, not only callbacks.**
-   - Every 10 s each open payment is advanced.
+   - Every 10 s each open payment is advanced, with no limit per run (fixed 2026-12-28; before, only the 100 oldest were, so abandoned checkouts could hide newer payments).
+   - A run handles one payment at a time, and the next run starts 10 s after it ends. Many open payments or a slow Klarna therefore make a run longer.
    - That covers lost callbacks, Klarna outages and local runs, where Klarna cannot reach `localhost`.
    - Which Klarna errors are retried (changed 2026-12-28; before, every 4xx failed the payment):
      - 5xx, timeouts, 401, 408 and 429 are retried. They say nothing about the payment itself.

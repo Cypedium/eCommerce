@@ -6,7 +6,7 @@ Every message has:
 
 - **Body:** JSON (`content-type: application/json`), persistent delivery.
 - **message-id:** the `orderId`. Consumers use it to do the work at most once per order.
-- **x-attempt:** set by the consumer's retry step; absent on the first delivery.
+- **x-attempt:** set by the consumer's retry step; absent on the first delivery and on dead letters, so an item that is moved back gets all its attempts again.
 
 | Queue | Schema | Producer | Consumer | Reply to |
 | --- | --- | --- | --- | --- |

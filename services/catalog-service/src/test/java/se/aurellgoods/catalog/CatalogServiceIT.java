@@ -10,6 +10,10 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import graphql.introspection.IntrospectionQuery;
 
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -125,6 +129,35 @@ class CatalogServiceIT {
         RestClient management = RestClient.create("http://127.0.0.1:" + managementPort);
         assertThat(management.get().uri("/actuator/health/readiness").retrieve().toBodilessEntity().getStatusCode().value())
                 .isEqualTo(200);
+    }
+
+    // ---- query limits ----
+
+    @Test
+    void aQueryThatRepeatsAProductListManyTimesIsRefused() {
+        String aliases = IntStream.range(0, 8).mapToObj(i -> "a" + i + ": products(first: 200) { id }")
+                .collect(Collectors.joining(" "));
+
+        ResponseEntity<String> response = post("customer", "{ " + aliases + " }", Map.of());
+
+        assertThat(classification(firstError(response))).isEqualTo("ExecutionAborted");
+        assertThat(json.readTree(response.getBody()).path("data").path("a0").isMissingNode()).as("nothing ran").isTrue();
+    }
+
+    @Test
+    void repeatingFieldsInsideAProductListIsRefusedToo() {
+        String aliases = IntStream.range(0, 200).mapToObj(i -> "d" + i + ": description").collect(Collectors.joining(" "));
+
+        assertThat(classification(firstError(post("customer", "{ products(first: 200) { " + aliases + " } }", Map.of()))))
+                .isEqualTo("ExecutionAborted");
+    }
+
+    @Test
+    void aFewFullReadsAndIntrospectionStayWithinTheLimit() {
+        String full = "(slug: \"cast-iron-pan-28\") { " + PRODUCT_FIELDS + " }";
+        assertThat(data("customer", "{ a: product" + full + " b: product" + full + " categories { id slug name } }", Map.of())
+                .get("b").get("id").asString()).isEqualTo("prod-1001");
+        assertThat(data("customer", IntrospectionQuery.INTROSPECTION_QUERY, Map.of()).get("__schema").isObject()).isTrue();
     }
 
     // ---- queries ----

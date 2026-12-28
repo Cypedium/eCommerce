@@ -1,6 +1,7 @@
 # catalog-service GraphQL schema (v1).
 # Storefront reads product + price + stock in one query (CAT-2). Admin writes products (user story 6).
 # Every operation needs a valid JWT. Mutations need the `admin` role.
+# A request may cost at most 150: 20 per top-level field and 1 per field below it. Send one read per request.
 
 type Query {
   "Products, optionally filtered by category slug. Postgres filtering only (no search engine in the MVP)."

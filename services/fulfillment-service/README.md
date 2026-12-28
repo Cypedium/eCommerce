@@ -25,6 +25,7 @@ Unknown job IDs, and IDs that are not UUIDs, give 404; the role is checked first
 | 5 | RabbitMQ `label.result` | The shipment (carrier, tracking number, links) is stored and `fulfillment.shipped` goes out through the outbox. |
 
 - Steps 1 and 4 count an event as processed only once RabbitMQ has confirmed the work item. If RabbitMQ is down, the Kafka record is retried with backoff (1 s, doubling, at most 1 min apart) and never skipped. The backoff comes from platform-starter ([ADR 0007](../../docs/adr/0007-kafka-listener-retries.md)).
+- A message that no queue received does not count as confirmed. If a queue or exchange was deleted, the service declares its queues again and resends the item. If that fails too, the item is retried like any other failure. Messages that were in a deleted queue are gone.
 - A paid order that order-service already shows as `CANCELLED` or `PAYMENT_FAILED` gets no pick job. The case is logged as an error for an admin to refund (refunds are P2).
 - Each order has at most one pick job and one shipment. Duplicate events and messages change nothing.
 

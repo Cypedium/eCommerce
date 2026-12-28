@@ -1,9 +1,11 @@
 package se.aurellgoods.fulfillment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -11,7 +13,10 @@ import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpMethod;
@@ -19,6 +24,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
+
+import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 
 /**
  * fulfillment-service without the carrier simulator: payment.captured to pick job (with order-service and catalog
@@ -35,6 +42,12 @@ import tools.jackson.databind.JsonNode;
 class FulfillmentServiceIT extends FulfillmentITSupport {
 
     static final FakeServices FAKES;
+
+    @Autowired
+    AmqpAdmin admin;
+
+    @Autowired
+    WorkPublisher publisher;
 
     static {
         try {
@@ -259,6 +272,46 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
                 notPacked, unknown)).isZero();
     }
 
+    // ---- missing queues ----
+
+    @Test
+    void aDeletedLabelQueueIsDeclaredAgainAndTheLabelStillRequested() {
+        UUID orderId = openJob("SO-200012");
+        admin.deleteQueue("label.request");
+
+        pack(orderId);
+
+        await(() -> admin.getQueueInfo("label.request") != null, "label.request declared again");
+        receive("label.request", orderId.toString());
+    }
+
+    @Test
+    void deletedRetryAndDeadLetterQueuesLoseNoWork() {
+        admin.deleteQueue("fulfillment.pick.retry.1");
+        UUID recovers = paidOrder("SO-200013");
+        FAKES.failOrder(recovers.toString(), 1);
+        paymentCaptured(recovers, UUID.randomUUID());
+        awaitJob(recovers);
+
+        admin.deleteQueue("label.result.dlq");
+        sendWork("label.result", "junk-4", "not json");
+        await(() -> admin.getQueueInfo("label.result.dlq") != null, "dead-letter queue declared again");
+        receive("label.result.dlq", "junk-4");
+    }
+
+    @Test
+    void aDeletedDeadLetterExchangeLosesNoWork() {
+        admin.deleteExchange("work.dead-letter");
+        sendWork("label.result", "junk-5", "not json");
+        receive("label.result.dlq", "junk-5");
+    }
+
+    @Test
+    void sendingToAQueueNobodyDeclaresFails() {
+        assertThatThrownBy(() -> publisher.send("no.such.queue", "m-1", Map.of("orderId", "x"), null))
+                .isInstanceOf(AmqpException.class).hasMessageContaining("no.such.queue");
+    }
+
     // ---- helpers ----
 
     private UUID paidOrder(String number) {
@@ -276,10 +329,14 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
 
     private UUID packedOrder(String number) {
         UUID orderId = openJob(number);
+        pack(orderId);
+        return orderId;
+    }
+
+    private void pack(UUID orderId) {
         String job = "/v1/pick-jobs/" + jobId(orderId);
         assertThat(status(HttpMethod.POST, job + "/claim", "wanda")).isEqualTo(200);
         assertThat(status(HttpMethod.POST, job + "/packed", "wanda")).isEqualTo(200);
-        return orderId;
     }
 
     private JsonNode queued(UUID orderId) {

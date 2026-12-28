@@ -40,6 +40,13 @@ describe("admin router", () => {
     expect((await open("/")).path).toBe("/warehouse");
   });
 
+  it("lets admins into the pick queue, but not customers", async () => {
+    await signInAs(["admin"]);
+    expect((await open("/warehouse")).name).toBe("warehouse");
+    await signInAs(["customer"]);
+    expect((await open("/warehouse")).name).toBe("forbidden");
+  });
+
   it("starts sign-in for a signed-out user and stays put", async () => {
     const manager = await signInAs(null);
     const route = await open("/products");

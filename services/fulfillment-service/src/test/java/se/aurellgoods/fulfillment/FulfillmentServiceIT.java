@@ -92,6 +92,9 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
         assertThat(status(HttpMethod.POST, job + "/claim", "anna")).isEqualTo(403);
         assertThat(status(HttpMethod.POST, job + "/claim", "admin")).as("admins watch, workers pick").isEqualTo(403);
         assertThat(status(HttpMethod.POST, job + "/packed", "admin")).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, job + "/release", null)).isEqualTo(401);
+        assertThat(status(HttpMethod.POST, job + "/release", "anna")).isEqualTo(403);
+        assertThat(status(HttpMethod.POST, job + "/release", "admin")).as("allowed, but unknown").isEqualTo(404);
         assertThat(status(HttpMethod.GET, "/v1/pick-jobs", "admin")).isEqualTo(200);
         assertThat(status(HttpMethod.GET, "/v1/pick-jobs", "wanda")).isEqualTo(200);
     }
@@ -224,6 +227,37 @@ class FulfillmentServiceIT extends FulfillmentITSupport {
         start.countDown();
 
         assertThat(claims.stream().map(CompletableFuture::join).toList()).containsExactlyInAnyOrder(200, 409);
+    }
+
+    @Test
+    void aReleasedJobCanBeClaimedByAnotherWorker() {
+        UUID orderId = openJob("SO-200017");
+        String job = "/v1/pick-jobs/" + jobId(orderId);
+        assertThat(status(HttpMethod.POST, job + "/release", "wanda")).as("already open").isEqualTo(200);
+        assertThat(status(HttpMethod.POST, job + "/claim", "wanda")).isEqualTo(200);
+
+        assertThat(status(HttpMethod.POST, job + "/release", "walter")).as("not his job").isEqualTo(409);
+        JsonNode released = body(call(HttpMethod.POST, job + "/release", "wanda"));
+
+        assertThat(released.path("status").asString()).isEqualTo("OPEN");
+        assertThat(released.has("claimedBy")).isFalse();
+        assertThat(status(HttpMethod.POST, job + "/packed", "wanda")).as("no longer hers").isEqualTo(409);
+        assertThat(status(HttpMethod.POST, job + "/claim", "walter")).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, job + "/packed", "walter")).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, job + "/release", "admin")).as("packed").isEqualTo(409);
+        assertThat(jobStatus(orderId)).isEqualTo("PACKED");
+    }
+
+    @Test
+    void anAdminCanReleaseAnyonesJob() {
+        UUID orderId = openJob("SO-200018");
+        String job = "/v1/pick-jobs/" + jobId(orderId);
+        assertThat(status(HttpMethod.POST, job + "/claim", "wanda")).isEqualTo(200);
+
+        assertThat(status(HttpMethod.POST, job + "/release", "admin")).isEqualTo(200);
+
+        assertThat(jobStatus(orderId)).isEqualTo("OPEN");
+        assertThat(status(HttpMethod.POST, job + "/claim", "walter")).isEqualTo(200);
     }
 
     // ---- label request and shipment ----

@@ -15,6 +15,8 @@ const jobs = ref<PickJob[]>([]);
 const loading = ref(true);
 const busy = ref(false);
 const error = ref("");
+/** Apart from `error`: a refresh that succeeds must not hide why the last action failed. */
+const loadError = ref("");
 const notice = ref("");
 /** Lines the worker has ticked off (stand-in for scanning). Keyed by job ID, then product ID. */
 const picked = reactive<Record<string, Record<string, boolean>>>({});
@@ -22,15 +24,17 @@ const picked = reactive<Record<string, Record<string, boolean>>>({});
 const load = async () => {
   try {
     jobs.value = await api.pickJobs.list();
-    error.value = "";
+    loadError.value = "";
   } catch (failure) {
-    error.value = errorMessage(failure);
+    loadError.value = errorMessage(failure);
   } finally {
     loading.value = false;
   }
 };
 usePolling(load, REFRESH_MS);
 
+const isAdmin = computed(() => auth.user?.roles.includes("admin") ?? false);
+const isWorker = computed(() => auth.user?.roles.includes("warehouse") ?? false);
 const mine = computed(() => jobs.value.find((job) => job.status === "CLAIMED" && job.claimedBy === auth.user?.sub) ?? null);
 const open = computed(() => jobs.value.filter((job) => job.status === "OPEN"));
 const isPicked = (productId: string): boolean => (mine.value ? (picked[mine.value.id]?.[productId] ?? false) : false);
@@ -54,6 +58,7 @@ const act = async (action: () => Promise<unknown>, done: string) => {
 const claimOldest = () => {
   const oldest = open.value[0];
   if (!oldest) return;
+  delete picked[oldest.id]; // left over if an admin released this job
   return act(() => api.pickJobs.claim(oldest.id), `You claimed order ${oldest.orderNumber}.`);
 };
 
@@ -64,6 +69,15 @@ const markPacked = () => {
     await api.pickJobs.packed(job.id);
     delete picked[job.id];
   }, `Order ${job.orderNumber} is packed. The shipping label is being created.`);
+};
+
+const release = (job: PickJob) => {
+  const someoneElses = job.claimedBy !== auth.user?.sub;
+  if (someoneElses && !window.confirm(`Release order ${job.orderNumber}? A worker may be packing it right now.`)) return;
+  return act(async () => {
+    await api.pickJobs.release(job.id);
+    delete picked[job.id];
+  }, `Order ${job.orderNumber} is back in the queue.`);
 };
 
 const togglePicked = (productId: string) => {
@@ -77,6 +91,7 @@ const togglePicked = (productId: string) => {
   <section class="warehouse">
     <h1>Pick queue</h1>
     <p v-if="error" class="alert alert-danger" role="alert">{{ error }}</p>
+    <p v-if="loadError" class="alert alert-danger" role="alert">{{ loadError }}</p>
     <p v-if="notice" class="alert alert-success" role="status">{{ notice }}</p>
     <p v-if="loading" role="status">Loading jobs…</p>
 
@@ -103,9 +118,11 @@ const togglePicked = (productId: string) => {
         Ship to {{ mine.shippingAddress.fullName }}, {{ mine.shippingAddress.postalCode }} {{ mine.shippingAddress.city }}
       </p>
       <button type="button" class="button button-large" :disabled="busy || !allPicked" @click="markPacked">Mark packed</button>
+      <p class="hint">Can't finish this order? Release it so someone else can pick it.</p>
+      <button type="button" class="button button-secondary" :disabled="busy" @click="release(mine)">Release order</button>
     </div>
 
-    <div v-else class="panel job">
+    <div v-else-if="isWorker" class="panel job">
       <p v-if="open.length === 0">No orders waiting. New jobs appear here automatically.</p>
       <template v-else>
         <p>
@@ -125,6 +142,7 @@ const togglePicked = (productId: string) => {
           <th scope="col">Waiting since</th>
           <th scope="col">Items</th>
           <th scope="col">State</th>
+          <th v-if="isAdmin" scope="col">Action</th>
         </tr>
       </thead>
       <tbody>
@@ -133,9 +151,14 @@ const togglePicked = (productId: string) => {
           <td>{{ formatDateTime(job.createdAt) }}</td>
           <td>{{ itemCount(job) }}</td>
           <td>{{ queueState(job, auth.user?.sub) }}</td>
+          <td v-if="isAdmin">
+            <button v-if="job.status === 'CLAIMED'" type="button" class="button button-secondary button-small" :disabled="busy" @click="release(job)">
+              Release<span class="visually-hidden"> order {{ job.orderNumber }}</span>
+            </button>
+          </td>
         </tr>
         <tr v-if="jobs.length === 0">
-          <td colspan="4">The queue is empty.</td>
+          <td :colspan="isAdmin ? 5 : 4">The queue is empty.</td>
         </tr>
       </tbody>
     </table>

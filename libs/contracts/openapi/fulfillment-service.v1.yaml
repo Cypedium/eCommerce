@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: fulfillment-service
-  version: 1.0.0
+  version: 1.1.0
   description: Pick-and-pack jobs for the warehouse UI (FUL-1). One worker claims a job at a time.
 servers:
   - url: /v1
@@ -28,6 +28,20 @@ paths:
         "200": { description: Claimed job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
         "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
         "409": { description: Already claimed by someone else, or already packed, content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
+  /pick-jobs/{jobId}/release:
+    post:
+      summary: Put a claimed job back in the queue, so another worker can claim it
+      description: |
+        A worker can release only a job they hold; an admin can release any claimed job. Releasing an open job returns
+        it unchanged.
+      x-roles: [warehouse, admin]
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Open job, content: { application/json: { schema: { $ref: "#/components/schemas/PickJob" } } } }
+        "403": { $ref: "./common.v1.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./common.v1.yaml#/components/responses/NotFound" }
+        "409": { description: "Claimed by another worker, or already packed", content: { application/problem+json: { schema: { $ref: "./common.v1.yaml#/components/schemas/Problem" } } } }
   /pick-jobs/{jobId}/packed:
     post:
       summary: Mark a claimed job packed; emits fulfillment.packed, which triggers the label request

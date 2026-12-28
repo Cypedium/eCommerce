@@ -11,10 +11,10 @@ declare module "vue-router" {
 }
 
 const ADMIN: Role[] = ["admin"];
-const WAREHOUSE: Role[] = ["warehouse"];
+const STAFF: Role[] = ["admin", "warehouse"];
 
 const routes: RouteRecordRaw[] = [
-  { path: "/", name: "home", component: () => import("../views/HomeView.vue"), meta: { roles: ["admin", "warehouse"] } },
+  { path: "/", name: "home", component: () => import("../views/HomeView.vue"), meta: { roles: STAFF } },
   { path: "/callback", name: "callback", component: () => import("../views/CallbackView.vue"), meta: { title: "Signing in" } },
   { path: "/orders", name: "orders", component: () => import("../views/OrdersView.vue"), meta: { roles: ADMIN, title: "Orders" } },
   {
@@ -40,7 +40,7 @@ const routes: RouteRecordRaw[] = [
     path: "/warehouse",
     name: "warehouse",
     component: () => import("../views/WarehouseView.vue"),
-    meta: { roles: WAREHOUSE, title: "Pick queue" },
+    meta: { roles: STAFF, title: "Pick queue" },
   },
   { path: "/forbidden", name: "forbidden", component: () => import("../views/ForbiddenView.vue"), meta: { title: "No access" } },
   { path: "/:pathMatch(.*)*", name: "not-found", component: () => import("../views/NotFoundView.vue"), meta: { title: "Not found" } },

@@ -124,15 +124,17 @@ describe("admin api", () => {
     expect(await api.catalog.create({} as never)).toEqual({ id: "p2" });
   });
 
-  it("lists, claims and packs pick jobs", async () => {
+  it("lists, claims, releases and packs pick jobs", async () => {
     const fetchMock = vi.fn(async () => json([]));
     const api = createApi(config, createHttp(() => "t", fetchMock));
     await api.pickJobs.list();
     await api.pickJobs.claim("job/1");
+    await api.pickJobs.release("job/1");
     await api.pickJobs.packed("job/1");
     expect(fetchMock.mock.calls.map((call) => [(call as unknown as [string, RequestInit])[0], (call as unknown as [string, RequestInit])[1]?.method ?? "GET"])).toEqual([
       ["https://apim.test/v1/pick-jobs", "GET"],
       ["https://apim.test/v1/pick-jobs/job%2F1/claim", "POST"],
+      ["https://apim.test/v1/pick-jobs/job%2F1/release", "POST"],
       ["https://apim.test/v1/pick-jobs/job%2F1/packed", "POST"],
     ]);
   });

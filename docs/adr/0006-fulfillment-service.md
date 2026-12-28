@@ -47,6 +47,7 @@ Several things are not settled by CLAUDE.md or the PRD:
    - Claim and packed are idempotent for the holder.
    - A packed job leaves the queue.
    - Admins can see the queue but not pick.
+   - The worker who holds a job can release it back to the queue, and an admin can release any claimed job (added 2026-12-28). Otherwise an order would wait for a worker who has gone home. Rejected: a claim that expires by itself, because the first worker may still be packing the order when a second one gets it.
 8. **Paid but cancelled orders get no pick job.** If order-service shows `CANCELLED` or `PAYMENT_FAILED` when the pick worker reads the order, it logs an error for an admin, as in ADR 0004. Refunds are P2.
 
 ## Consequences

@@ -87,6 +87,13 @@ public class PickJob {
         updatedAt = now;
     }
 
+    void release(Instant now) {
+        status = PickJobStatus.OPEN;
+        claimedBy = null;
+        claimedAt = null;
+        updatedAt = now;
+    }
+
     void pack(Instant now) {
         status = PickJobStatus.PACKED;
         packedAt = now;

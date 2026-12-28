@@ -420,6 +420,11 @@ export const createMockApi = (options: MockApiOptions) => {
       requireRole(authenticate(req), "warehouse", "admin");
       return send(res, 200, store.listPickJobs());
     }
+    if ((match = path.match(/^\/v1\/pick-jobs\/([\w-]+)\/release$/)) && method === "POST") {
+      const claims = authenticate(req);
+      requireRole(claims, "warehouse", "admin");
+      return send(res, 200, store.releasePickJob(match[1]!, claims.sub, claims.roles.includes("admin")));
+    }
     if ((match = path.match(/^\/v1\/pick-jobs\/([\w-]+)\/(claim|packed)$/)) && method === "POST") {
       const claims = authenticate(req);
       requireRole(claims, "warehouse");

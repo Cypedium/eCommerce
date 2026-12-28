@@ -4,7 +4,7 @@ import { useAuthStore } from "./stores/auth";
 
 const auth = useAuthStore();
 const isAdmin = computed(() => auth.user?.roles.includes("admin") ?? false);
-const isWarehouse = computed(() => auth.user?.roles.includes("warehouse") ?? false);
+const isStaff = computed(() => isAdmin.value || (auth.user?.roles.includes("warehouse") ?? false));
 </script>
 
 <template>
@@ -16,7 +16,7 @@ const isWarehouse = computed(() => auth.user?.roles.includes("warehouse") ?? fal
         <ul class="nav-list">
           <li v-if="isAdmin"><RouterLink to="/orders">Orders</RouterLink></li>
           <li v-if="isAdmin"><RouterLink to="/products">Products</RouterLink></li>
-          <li v-if="isWarehouse"><RouterLink to="/warehouse">Pick queue</RouterLink></li>
+          <li v-if="isStaff"><RouterLink to="/warehouse">Pick queue</RouterLink></li>
           <li class="user">
             <span>{{ auth.user.name }}</span>
             <button type="button" class="link-button" @click="auth.signOut()">Sign out</button>

@@ -432,6 +432,16 @@ export const createStore = (options: StoreOptions) => {
       return job;
     },
 
+    releasePickJob: (jobId: string, user: string, admin: boolean): PickJob => {
+      const job = pickJobs.get(jobId);
+      if (!job) throw notFound(`Pick job ${jobId}`);
+      if (job.status === "PACKED") throw conflict("This job is already packed");
+      if (job.claimedBy && job.claimedBy !== user && !admin) throw conflict("Another worker has claimed this job");
+      job.status = "OPEN";
+      delete job.claimedBy;
+      return job;
+    },
+
     markPacked: (jobId: string, worker: string): PickJob => {
       const job = pickJobs.get(jobId);
       if (!job) throw notFound(`Pick job ${jobId}`);

@@ -172,6 +172,22 @@ describe("mock store saga", () => {
     expect(status(() => store.markPacked(job!.id, "worker-2"))).toBe(409);
   });
 
+  it("lets the holder or an admin release a job for someone else", () => {
+    const { store } = setup();
+    store.addToCart(anna.sub, "prod-1002", 1);
+    const { order } = store.checkout(anna, "key-0009", address, RETURN_URL);
+    store.completePayment(order.id, true);
+    const id = store.listPickJobs()[0]!.id;
+    store.claimPickJob(id, "worker-1");
+    expect(status(() => store.releasePickJob(id, "worker-2", false))).toBe(409);
+    expect(store.releasePickJob(id, "worker-1", false)).toMatchObject({ status: "OPEN" });
+    store.claimPickJob(id, "worker-2");
+    store.releasePickJob(id, "admin-1", true);
+    store.claimPickJob(id, "worker-1");
+    store.markPacked(id, "worker-1");
+    expect(status(() => store.releasePickJob(id, "admin-1", true))).toBe(409);
+  });
+
   it("rejects an invalid shipping address and an empty cart", () => {
     const { store } = setup();
     store.addToCart(anna.sub, "prod-1002", 1);

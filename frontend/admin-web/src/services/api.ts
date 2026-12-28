@@ -57,6 +57,8 @@ export const createApi = (config: AppConfig, http: Http) => {
     pickJobs: {
       list: () => http.request<PickJob[]>(v1("/pick-jobs")),
       claim: (jobId: string) => http.request<PickJob>(v1(`/pick-jobs/${encodeURIComponent(jobId)}/claim`), { method: "POST" }),
+      release: (jobId: string) =>
+        http.request<PickJob>(v1(`/pick-jobs/${encodeURIComponent(jobId)}/release`), { method: "POST" }),
       packed: (jobId: string) => http.request<PickJob>(v1(`/pick-jobs/${encodeURIComponent(jobId)}/packed`), { method: "POST" }),
     },
   };

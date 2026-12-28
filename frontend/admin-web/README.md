@@ -9,7 +9,7 @@ One Vue 3 SPA for store admins and warehouse staff, with role-based routes (Vite
 | `/orders` | `admin` | Order dashboard: counts by status, filter by status and date (ADM-1). Refreshes every 10 s |
 | `/orders/:id` | `admin` | Status history of every saga step and the failed step, if any |
 | `/products`, `/products/new`, `/products/:id` | `admin` | Create and edit products (catalog GraphQL mutations), see stock levels and set stock on hand (refused if the stock changed since the page showed it) |
-| `/warehouse` | `warehouse` | Pick queue: claim the oldest job, tick off items, mark packed. Large touch targets for tablets |
+| `/warehouse` | `warehouse`, `admin` | Pick queue: workers claim the oldest job, tick off items, and mark it packed or release it. Admins see the queue and can release any claimed job. Large touch targets for tablets |
 | `/` | any staff | Sends admins to `/orders`, warehouse staff to `/warehouse` |
 
 The router hides pages a role cannot use. The services still check every role on every call (401/403); the UI is not the security boundary.
@@ -47,7 +47,7 @@ In the cluster, the NGINX container writes this file from environment variables 
 | `GET /v1/admin/orders?status&from&to`, `GET /v1/admin/orders/{id}` | `order-service.v1.yaml` |
 | GraphQL `products`, `productsByIds`, `categories`, `createProduct`, `updateProduct` | `catalog.graphqls` |
 | `GET`, `PUT /v1/admin/stock/{productId}` | `inventory-admin.v1.yaml` |
-| `GET /v1/pick-jobs`, `POST /v1/pick-jobs/{id}/claim`, `POST /v1/pick-jobs/{id}/packed` | `fulfillment-service.v1.yaml` |
+| `GET /v1/pick-jobs`, `POST /v1/pick-jobs/{id}/claim`, `POST /v1/pick-jobs/{id}/release`, `POST /v1/pick-jobs/{id}/packed` | `fulfillment-service.v1.yaml` |
 
 ## Commands
 

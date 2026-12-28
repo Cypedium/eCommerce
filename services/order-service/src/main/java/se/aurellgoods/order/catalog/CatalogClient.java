@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -60,7 +61,8 @@ public class CatalogClient {
                     .body(new GraphQlRequest(QUERY, Map.of("ids", List.copyOf(ids))))
                     .retrieve()
                     .body(GraphQlResponse.class);
-        } catch (RestClientException | IllegalStateException e) {
+        } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
+            // The last two: the identity provider gave us no token for the call.
             log.warn("catalog-service call failed: {}", e.getClass().getSimpleName());
             throw new DependencyUnavailableException("catalog-service", e);
         }

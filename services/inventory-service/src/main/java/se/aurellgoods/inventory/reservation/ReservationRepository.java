@@ -1,7 +1,6 @@
 package se.aurellgoods.inventory.reservation;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,14 +20,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     Optional<Reservation> lockByOrderId(@Param("orderId") String orderId);
 
     /**
-     * Claims expired reservations; SKIP LOCKED lets several pods run the expiry job at once without blocking or
+     * Claims the reservation that expired first; SKIP LOCKED lets several pods run the expiry job at once without blocking or
      * releasing the same reservation twice.
      */
     @Query(value = """
-            select order_id from reservation
+            select * from reservation
             where status = 'RESERVED' and expires_at < :now
-            order by expires_at limit :limit
+            order by expires_at limit 1
             for update skip locked
             """, nativeQuery = true)
-    List<String> claimExpired(@Param("now") Instant now, @Param("limit") int limit);
+    Optional<Reservation> claimExpired(@Param("now") Instant now);
 }

@@ -139,13 +139,15 @@ public class ReservationService {
         return true;
     }
 
-    /** Releases up to {@code limit} expired reservations. Returns how many. */
+    /**
+     * Releases the reservation that expired first. Returns false if there is none. One per transaction: a transaction
+     * that released several would lock their stock rows out of product-ID order and could deadlock with a checkout.
+     */
     @Transactional
-    public int expireDue(int limit) {
-        List<String> orderIds = reservations.claimExpired(clock.instant(), limit);
-        orderIds.forEach(orderId -> reservations.findByOrderId(orderId)
-                .ifPresent(reservation -> releaseLocked(reservation, ReservationStatus.EXPIRED, "expired")));
-        return orderIds.size();
+    public boolean expireNext() {
+        Optional<Reservation> expired = reservations.claimExpired(clock.instant());
+        expired.ifPresent(reservation -> releaseLocked(reservation, ReservationStatus.EXPIRED, "expired"));
+        return expired.isPresent();
     }
 
     private void releaseLocked(Reservation reservation, ReservationStatus to, String reason) {

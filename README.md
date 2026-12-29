@@ -62,7 +62,7 @@ ecommerce-platform/
 │   ├── adr/             # architecture decision records
 │   └── test-reports/    # nightly testreport-YYMMDD.md files
 ├── .claude/agents/      # Claude Code subagents: saga-reviewer, test-runner
-├── .github/workflows/   # CI per service and frontend, plus nightly-tests.yml
+├── .github/workflows/   # CI for every pull request; later also nightly-tests.yml
 ├── docker-compose.yml
 └── pom.xml
 ```
@@ -188,9 +188,21 @@ Java modules inherit the root [pom.xml](pom.xml): unit tests run with Surefire, 
 
 If Maven fails with `PKIX path building failed`, an antivirus or proxy is inspecting HTTPS with a certificate the JDK doesn't trust. On Windows, let Java use the Windows certificate store: set the user environment variable `MAVEN_OPTS=-Djavax.net.ssl.trustStoreType=Windows-ROOT`.
 
-### Nightly test reports
+### CI
 
-Every night at 02:00 Stockholm time, the `nightly-tests.yml` workflow runs every suite on `main`. An AI agent reads the results and writes `docs/test-reports/testreport-YYMMDD.md` for that date (for example `testreport-261211.md` for 11 Dec 2026). Each report lists:
+[ci.yml](.github/workflows/ci.yml) runs on every pull request and on `main` after each merge:
+
+| Check | What it runs |
+| --- | --- |
+| Java | `./mvnw verify` |
+| Frontend | `pnpm lint`, `pnpm test:coverage`, `pnpm build` |
+| Result | Passes only if both passed. This is the check to require for `main`. |
+
+When Java tests fail, their reports are attached to the run for 7 days. The workflow uses no secrets and can only read the code. The end-to-end test and the image scan do not run in CI yet.
+
+### Nightly test reports (planned)
+
+Every night at 02:00 Stockholm time, the `nightly-tests.yml` workflow will run every suite on `main`. An AI agent reads the results and writes `docs/test-reports/testreport-YYMMDD.md` for that date (for example `testreport-261211.md` for 11 Dec 2026). Each report lists:
 
 - pass and fail counts per service
 - each failed test with its likely cause
@@ -199,9 +211,9 @@ Every night at 02:00 Stockholm time, the `nightly-tests.yml` workflow runs every
 
 When anything fails, the agent also opens a GitHub issue.
 
-## Deployment
+## Deployment (planned)
 
-GitHub Actions builds and tests each service, scans and signs the image, and pushes it to Azure Container Registry. Argo CD syncs dev automatically, and staging and prod after approval. Secrets come from Azure Key Vault; none are stored in Git or Helm values.
+GitHub Actions builds each service, scans and signs the image, and pushes it to Azure Container Registry. Argo CD syncs dev automatically, and staging and prod after approval. Secrets come from Azure Key Vault; none are stored in Git or Helm values.
 
 ## Roadmap
 

@@ -238,6 +238,8 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0008](adr/0008-storefront-bff-performance-and-validation.md) | Storefront: catalog cache in the BFF, product summaries, shared request validation, photo loading without `@nuxt/image` |
 | [ADR 0009](adr/0009-cursor-paging.md) | Cursor paging: catalog `productPage` connection, keyset on creation order, `Link` header for REST lists later |
 | [ADR 0010](adr/0010-local-api-gateway.md) | Local nginx gateway in front of the Java services; the storefront BFF waits for the payment page after checkout |
+| [ADR 0011](adr/0011-payment-authorized-event.md) | `payment.authorized` stops the 15-minute saga and reservation timers |
+| [ADR 0012](adr/0012-catalog-reads-need-only-a-token.md) | Catalog reads need a valid token, but no particular role or scope |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |

@@ -5,7 +5,8 @@ info:
   description: |
     Admin stock edits (user story 6), approved 2026-12-16 (ADR 0001 decision 6). inventory-service otherwise
     exposes only gRPC (ReserveStock, ReleaseStock) to order-service. Creates the stock row if the product has none.
-    A change emits inventory.stock-changed, which updates catalog-service's stockAvailable.
+    Every successful PUT emits inventory.stock-changed, even if the level is the same, which updates catalog-service's
+    stockAvailable. Saving the same number therefore repairs a wrong level in the catalog.
     1.1.0 adds reading the stock level and the optional expectedOnHand (approved 2026-12-28).
 servers:
   - url: /v1

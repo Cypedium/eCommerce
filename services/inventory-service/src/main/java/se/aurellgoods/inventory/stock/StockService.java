@@ -74,7 +74,8 @@ public class StockService {
 
     /**
      * Admin edit: sets on-hand, creating the row if needed. With an expected value (nullable), it is refused if on-hand
-     * is no longer that: units sold since the admin looked would otherwise be put back on sale.
+     * is no longer that: units sold since the admin looked would otherwise be put back on sale. The level is published
+     * even if it stayed the same, so a save also repairs a wrong level in the catalog.
      */
     @Transactional
     public Stock setOnHand(String productId, int onHand, Integer expectedOnHand) {
@@ -83,11 +84,8 @@ public class StockService {
         if (expectedOnHand != null && expectedOnHand != stock.getOnHand()) {
             throw new StockChangedException(productId, expectedOnHand, stock.getOnHand());
         }
-        int availableBefore = stock.available();
         stock.setOnHand(onHand, clock.instant());
-        if (stock.available() != availableBefore) {
-            changed(List.of(stock));
-        }
+        changed(List.of(stock));
         return stock;
     }
 

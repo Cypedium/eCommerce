@@ -27,7 +27,7 @@ Contract: [libs/contracts/openapi/inventory-admin.v1.yaml](../../libs/contracts/
 | Endpoint | Who | Notes |
 | --- | --- | --- |
 | `GET /v1/admin/stock/{productId}` | `admin` | Returns `{productId, onHand, reserved, available}`. All quantities are 0 if the stock was never set. |
-| `PUT /v1/admin/stock/{productId}` with `{"onHand": n, "expectedOnHand": m}` | `admin` | Sets the units on hand and creates the row if missing. Returns the new level. `expectedOnHand` is optional: the value the admin saw before counting. |
+| `PUT /v1/admin/stock/{productId}` with `{"onHand": n, "expectedOnHand": m}` | `admin` | Sets the units on hand and creates the row if missing. Returns the new level and always publishes it, so saving the same number repairs a wrong level in the catalog. `expectedOnHand` is optional: the value the admin saw before counting. |
 
 Errors are RFC 7807 problem details:
 
@@ -54,7 +54,7 @@ The service publishes through the platform outbox in the same transaction as the
 
 | Direction | Topic | Key | Contract |
 | --- | --- | --- | --- |
-| Publishes | `inventory.stock-changed` | `productId` | [v1](../../libs/contracts/events/inventory.stock-changed.v1.schema.json): new `available` after every reserve, release, sale or admin change |
+| Publishes | `inventory.stock-changed` | `productId` | [v1](../../libs/contracts/events/inventory.stock-changed.v1.schema.json): new `available` after every reserve, release, late sale or admin save, even if the save did not change it |
 | Publishes | `inventory.stock-reserved` | `orderId` | [v1](../../libs/contracts/events/inventory.stock-reserved.v1.schema.json): triggers payment capture |
 | Publishes | `inventory.reservation-failed` | `orderId` | [v1](../../libs/contracts/events/inventory.reservation-failed.v1.schema.json): with the shortages; the order is cancelled |
 | Consumes | `payment.authorized` (group `inventory-service`) | `orderId` | [v1](../../libs/contracts/events/payment.authorized.v1.schema.json): the reservation no longer expires |

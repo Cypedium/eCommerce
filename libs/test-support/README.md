@@ -13,7 +13,7 @@ Shared Testcontainers for the Java integration tests (`*IT`). Test scope only: n
 
 ## What it does
 
-`Containers` holds one Postgres 19, Kafka 4.4, RabbitMQ 4.4 and Redis 8 per test JVM, the same versions as `docker-compose.yml`. Every integration test class in a module shares them, so a module starts each container once instead of once per class, and `Containers.start(...)` starts them in parallel. They are never stopped by the tests: Testcontainers' Ryuk removes them when the JVM exits.
+`Containers` holds one Postgres 19, Kafka 4.4, RabbitMQ 4.4, Redis 8 and Mailpit (an SMTP server that keeps every email) per test JVM, the same versions as `docker-compose.yml`. Every integration test class in a module shares them, so a module starts each container once instead of once per class, and `Containers.start(...)` starts them in parallel. They are never stopped by the tests: Testcontainers' Ryuk removes them when the JVM exits.
 
 ```java
 @DirtiesContext

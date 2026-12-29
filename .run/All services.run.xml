@@ -2,6 +2,7 @@
   <configuration default="false" name="All services" type="CompoundRunConfigurationType">
     <toRun name="catalog-service" type="Application" />
     <toRun name="fulfillment-service" type="Application" />
+    <toRun name="integration-service" type="Application" />
     <toRun name="inventory-service" type="Application" />
     <toRun name="notification-service" type="Application" />
     <toRun name="order-service" type="Application" />

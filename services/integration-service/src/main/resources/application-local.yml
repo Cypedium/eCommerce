@@ -1,0 +1,8 @@
+# Profile "local": a simulated carrier instead of the carrier workflow (ADR 0014).
+spring:
+  devtools:
+    livereload:
+      enabled: false
+
+integration:
+  carrier: ${CARRIER_MODE:simulator}

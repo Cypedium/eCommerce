@@ -371,6 +371,30 @@
       ],
       "optionalClientScopes": [],
       "fullScopeAllowed": false
+    },
+    {
+      "clientId": "notification-service",
+      "name": "notification-service",
+      "description": "Confidential service client, client credentials only. Reads single orders (orders.read) for emails.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_NOTIFICATION_SERVICE_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {},
+      "defaultClientScopes": [
+        "basic",
+        "shop-api",
+        "orders.read"
+      ],
+      "optionalClientScopes": [],
+      "fullScopeAllowed": false
     }
   ],
   "users": [

@@ -383,7 +383,8 @@ Both apps are in one pnpm workspace with `frontend/mock-api` and the shared pack
 | External providers | Fakes on a JDK HTTP server or a gRPC server: `FakeDependencies`, `FakeKlarna`, `FakeServices`, `FakeWorkflow` | Identity provider token endpoint, catalog, inventory, order-service, Klarna, the carrier workflow. Deterministic, no network. |
 | Simulators | Payment simulator, carrier simulator | The local profiles, tested by their own ITs |
 | Frontend | Vitest, @vue/test-utils, happy-dom | Logic modules and components; `pnpm lint` is a TypeScript 7 type check |
-| Contract and end-to-end | `tests/contract`, `tests/e2e` | **Planned** |
+| End-to-end | Playwright, [tests/e2e](../tests/e2e/README.md) | A purchase that ships and a declined payment, in a browser against the whole local stack |
+| Contract | `tests/contract` | **Planned** |
 
 A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's real role converter maps them, so every IT checks the 401 and 403 rules as well as behavior. The JaCoCo gate fails any module below 70% line coverage; generated gRPC stubs are excluded.
 

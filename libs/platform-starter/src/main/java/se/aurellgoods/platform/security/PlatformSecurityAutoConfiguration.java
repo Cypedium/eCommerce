@@ -12,6 +12,7 @@ import org.springframework.boot.security.autoconfigure.actuate.web.servlet.Endpo
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.ManagementWebSecurityAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -28,14 +29,19 @@ import org.springframework.security.web.SecurityFilterChain;
  * management port ({@code management.server.port}) that is not exposed outside the cluster.
  * A service that needs a different rule (e.g. the signature-checked Klarna webhook) declares its own
  * {@link SecurityFilterChain}; the other beans still apply.
+ * <p>
+ * Spring Boot adds its own filter chain when it finds none, so every auto-configuration that can do so must come later.
+ * One of them turns requests into login redirects in services that have an OAuth2 client for their own calls. It is
+ * listed by name because that dependency is optional.
  */
 @AutoConfiguration(before = {
         SecurityAutoConfiguration.class,
         ServletWebSecurityAutoConfiguration.class,
         UserDetailsServiceAutoConfiguration.class,
         ManagementWebSecurityAutoConfiguration.class,
-        OAuth2ResourceServerAutoConfiguration.class
-})
+        OAuth2ResourceServerAutoConfiguration.class,
+        OAuth2ResourceServerWebSecurityAutoConfiguration.class
+}, beforeName = "org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration")
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @EnableConfigurationProperties(PlatformSecurityProperties.class)
 @EnableMethodSecurity

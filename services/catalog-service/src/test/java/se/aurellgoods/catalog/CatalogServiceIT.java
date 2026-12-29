@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -333,6 +334,16 @@ class CatalogServiceIT {
     }
 
     @Test
+    void onlyAdminsCanUpdateProducts() {
+        for (String token : new String[] {"customer", "service"}) {
+            JsonNode error = firstError(post(token, UPDATE, Map.of("id", "prod-1001", "input", input("hijacked-pan", "HIJACK-1"))));
+            assertThat(classification(error)).as(token).isEqualTo("FORBIDDEN");
+        }
+        assertThat(data("customer", "{ productsByIds(ids: [\"prod-1001\"]) { slug } }", Map.of())
+                .get("productsByIds").findValuesAsString("slug")).containsExactly("cast-iron-pan-28");
+    }
+
+    @Test
     void adminCreatesThenUpdatesProduct() {
         String slug = "test-mug-" + UUID.randomUUID().toString().substring(0, 8);
         JsonNode created = data("admin", CREATE, Map.of("input", input(slug, "TEST-" + slug.substring(9).toUpperCase())))
@@ -403,6 +414,8 @@ class CatalogServiceIT {
 
     @Test
     void updateKeepsSaleDiscountAndStock() {
+        send("prod-1005", UUID.randomUUID(), "{\"productId\":\"prod-1005\",\"available\":13}", Instant.now());
+        awaitStock("enamel-mug", 13);
         Map<String, Object> input = new java.util.HashMap<>(input("enamel-mug", "KIT-MUG-ENAMEL"));
         input.put("categorySlugs", List.of("kitchen"));
         input.put("priceAmount", 20000);
@@ -411,6 +424,8 @@ class CatalogServiceIT {
 
         assertThat(updated.get("compareAtPrice").get("amount").asInt()).as("list price changed").isEqualTo(20000);
         assertThat(updated.get("price").get("amount").asInt()).as("discount kept").isLessThan(20000);
+        assertThat(updated.get("stockAvailable").asInt()).as("stock kept").isEqualTo(13);
+        assertThat(stock("enamel-mug")).isEqualTo(13);
     }
 
     @Test
@@ -513,7 +528,27 @@ class CatalogServiceIT {
         assertThat(stock("trail-thermos-750")).isEqualTo(11);
     }
 
+    /** inventory-service's times are one microsecond apart when two changes come at once. */
+    @Test
+    void ofLevelsWithTheSameTimeTheFirstIsKeptAndOneMicrosecondLaterIsNewer() {
+        Instant time = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        send("prod-2001", UUID.randomUUID(), "{\"productId\":\"prod-2001\",\"available\":21}", time);
+        send("prod-2001", UUID.randomUUID(), "{\"productId\":\"prod-2001\",\"available\":22}", time);
+        send("prod-2002", UUID.randomUUID(), "{\"productId\":\"prod-2002\",\"available\":31}", time); // marker
+        String equal = slugOf("prod-2001");
+        awaitStock(slugOf("prod-2002"), 31);
+        assertThat(stock(equal)).isEqualTo(21);
+
+        send("prod-2001", UUID.randomUUID(), "{\"productId\":\"prod-2001\",\"available\":23}", time.plus(1, ChronoUnit.MICROS));
+        awaitStock(equal, 23);
+    }
+
     // ---- helpers ----
+
+    private String slugOf(String id) {
+        return data("customer", "query Slug($ids: [ID!]!) { productsByIds(ids: $ids) { slug } }", Map.of("ids", List.of(id)))
+                .get("productsByIds").get(0).get("slug").asString();
+    }
 
     private static final String CREATE = "mutation Create($input: ProductInput!) { createProduct(input: $input) { "
             + PRODUCT_FIELDS + " } }";

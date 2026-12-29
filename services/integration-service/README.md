@@ -24,7 +24,7 @@ Books a shipping label for each packed order, at most one per order. It has no A
 
 ## When the outcome is unknown
 
-The log says `Order … may or may not have a PostNord label`, the booking's status is `UNKNOWN` and the order stays `PACKED`. Check with PostNord, then run one of these in the `integration` database:
+The log says `Order … may or may not have a PostNord label`, the booking's status is `UNKNOWN` and the order stays `PACKED`. The admin app shows it as stuck after 15 minutes. Check with PostNord, then run one of these in the `integration` database:
 
 ```sql
 -- No label was booked: allow a new booking.

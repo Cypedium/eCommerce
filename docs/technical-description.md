@@ -455,6 +455,8 @@ MVP targets still to be measured with load tests:
   - [0008: storefront BFF caching, validation, photos](adr/0008-storefront-bff-performance-and-validation.md)
   - [0009: cursor paging](adr/0009-cursor-paging.md)
   - [0010: local gateway](adr/0010-local-api-gateway.md)
+  - [0011: payment.authorized](adr/0011-payment-authorized-event.md)
+  - [0012: catalog read access](adr/0012-catalog-reads-need-only-a-token.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)

@@ -16,6 +16,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 | `createProduct(input)` | `admin` | New ID `prod-<n>`. Starts with stock 0 and no sale. |
 | `updateProduct(id, input, expectedVersion)` | `admin` | Replaces the editable fields. Keeps the sale discount and stock. `expectedVersion` is optional: the product's `version` when the admin opened it. If someone else has saved since, nothing is saved. |
 
+- **Access:** any valid token may read, whatever its role or scope; only admins may write ([ADR 0012](../../docs/adr/0012-catalog-reads-need-only-a-token.md)).
 - **Pricing:**
   - `ProductInput.priceAmount` is the list price.
   - `price` is what the shopper pays: the list price less `discount_percent`, rounded half-up to whole kronor. The rounding matches `applyDiscount` in `frontend/packages/shared`.
@@ -36,7 +37,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 | --- | --- | --- |
 | Consumes | `inventory.stock-changed` (group `catalog-service`) | [v1 schema](../../libs/contracts/events/inventory.stock-changed.v1.schema.json) |
 
-Each event sets an absolute `stockAvailable`.
+Each event sets an absolute `stockAvailable`. If it is ever wrong, saving the product's stock in the admin app sends it again.
 - **Duplicates** are skipped by `event-id` (platform `IdempotentConsumer`).
 - **Late or replayed events** are skipped by `occurred-at`, so stock never moves backwards.
 - **Malformed events** are logged without their payload and skipped, so the partition keeps moving.

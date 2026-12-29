@@ -30,14 +30,13 @@ import se.aurellgoods.fulfillment.shipment.ShipmentService;
 import se.aurellgoods.platform.work.WorkPublisher;
 
 /**
- * fulfillment-service without the carrier simulator: payment.captured to pick job (with order-service and catalog
+ * fulfillment-service without integration-service: payment.captured to pick job (with order-service and catalog
  * fakes), the warehouse API, label.request on packing, label.result to fulfillment.shipped, and the retry and
  * dead-letter rules of the RabbitMQ work queues.
  */
 @DirtiesContext
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "management.server.port=0",
-        "fulfillment.carrier-simulator=false",
         "platform.work.retry-delays=200ms,400ms",
         "platform.outbox.poll-interval=100ms"
 })

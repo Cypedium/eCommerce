@@ -1,8 +1,5 @@
-# Profile "local": a simulated carrier answers label requests until integration-service exists (ADR 0006).
+# Profile "local": run against the local Docker stack (docker compose up -d --wait).
 spring:
   devtools:
     livereload:
       enabled: false
-
-fulfillment:
-  carrier-simulator: ${CARRIER_SIMULATOR:true}

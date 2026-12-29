@@ -12,12 +12,12 @@ How one order moves through the system as the code stands today, from sign-in to
 6. **Capture.** Klarna's callback tells payment-service the shopper approved. Once the payment is authorized and the stock is reserved, in either order, it captures and publishes `payment.captured`. The authorization itself is published as `payment.authorized`, which stops the 15-minute timers in order-service and inventory-service. A declined, cancelled or expired payment publishes `payment.failed` instead, and inventory-service releases the stock.
 7. **Pick job.** On `payment.captured`, order-service moves the order to `PAYMENT_CAPTURED`, inventory-service commits the reservation, and fulfillment-service queues a work item on the RabbitMQ queue `fulfillment.pick`. Consuming it, fulfillment-service reads the order's lines and address from order-service and the SKUs from catalog-service, then opens the pick job for the warehouse. notification-service emails the shopper that the order is confirmed.
 8. **Pack.** Warehouse staff claim the job and mark it packed in admin-web (`/warehouse`), which calls fulfillment-service over REST. fulfillment-service publishes `fulfillment.packed`, and order-service moves the order to `PACKED`.
-9. **Label.** fulfillment-service consumes its own `fulfillment.packed` and sends a `label.request` on RabbitMQ. Locally the carrier simulator answers on `label.result` with a made-up PostNord-style tracking number; integration-service and the PostNord sandbox take its place later.
+9. **Label.** fulfillment-service consumes its own `fulfillment.packed` and sends a `label.request` on RabbitMQ. integration-service books one label with the carrier and answers on `label.result`. Locally it makes up a PostNord-style tracking number.
 10. **Shipped.** fulfillment-service stores the shipment and publishes `fulfillment.shipped`. order-service moves the order to `SHIPPED` with the tracking number, which the shopper's order page shows. notification-service emails it to the shopper.
 
 For both emails, notification-service turns the Kafka event into a `notify.email` work item on RabbitMQ, reads the address and lines from order-service and sends the email over SMTP. Mailpit catches it locally.
 
-Not built yet: integration-service (the Kafka-to-Azure bridge and real label booking).
+Not built yet: the Logic App that books real labels with PostNord, and integration-service's Kafka-to-Azure bridge.
 
 ## Chart
 
@@ -38,8 +38,9 @@ flowchart TB
     PAY[payment-service]
     FUL[fulfillment-service]
     NOT[notification-service]
+    INT[integration-service]
     KLARNA["Klarna<br/>test mode"]
-    SIM["Carrier simulator<br/>(local stand-in)"]
+    CARR["Carrier workflow<br/>(simulated locally)"]
     MAIL["Mail server<br/>(Mailpit locally)"]
 
     %% Infrastructure
@@ -76,8 +77,9 @@ flowchart TB
     %% Work queues
     FUL <-->|fulfillment.pick| RMQ
     FUL -->|label.request| RMQ
-    RMQ -->|label.request| SIM
-    SIM -->|label.result| RMQ
+    RMQ -->|label.request| INT
+    INT -->|book a label| CARR
+    INT -->|label.result| RMQ
     RMQ -->|label.result| FUL
 
     %% Emails
@@ -94,10 +96,10 @@ flowchart TB
 
     class SF,AW app;
     class KC,GW edge;
-    class CAT,ORD,INV,PAY,FUL,NOT service;
+    class CAT,ORD,INV,PAY,FUL,NOT,INT service;
     class REDIS data;
     class KAFKA,RMQ messaging;
-    class KLARNA,SIM,MAIL external;
+    class KLARNA,CARR,MAIL external;
 ```
 
 Each service also has its own Postgres database (not drawn), which holds its data, its outbox and its processed event IDs.

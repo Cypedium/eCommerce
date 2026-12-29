@@ -47,7 +47,7 @@ Unknown job IDs, and IDs that are not UUIDs, give 404; the role is checked first
 
 ## Carrier
 
-The PRD's carrier flow puts `label.request` on RabbitMQ for integration-service, which books the label through a Logic App and the PostNord sandbox. integration-service does not exist yet. Until then, the **carrier simulator** (`CARRIER_SIMULATOR`, on in the `local` profile only) answers every request with a made-up PostNord-style tracking number such as `PN123456789SE` and no tracking link. When integration-service arrives, the simulator is switched off and nothing else changes.
+[integration-service](../integration-service/README.md) books the label and answers on `label.result`. Without it, packed orders stay `PACKED` and their requests wait on `label.request`. Locally it simulates the carrier.
 
 ## Calls to other services
 
@@ -85,7 +85,6 @@ The platform tables live in the `platform` schema. The address is personal data.
 | `ORDER_SERVICE_URL` | `http://localhost:8103` | order-service |
 | `CATALOG_GRAPHQL_URL` | `http://localhost:8101/graphql` | catalog-service |
 | `WORK_RETRY_DELAYS` | `10s,1m` | Waits before the second and third attempt of a RabbitMQ work item |
-| `CARRIER_SIMULATOR` | `true` in the `local` profile, otherwise off | See [Carrier](#carrier) |
 
 ## Run locally
 
@@ -94,7 +93,7 @@ docker compose up -d --wait                                   # repo root
 ./mvnw -pl services/fulfillment-service spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-With catalog-service, inventory-service, order-service and payment-service running too (**All services** in IntelliJ), a checkout goes all the way to `SHIPPED`:
+With catalog-service, inventory-service, order-service, payment-service and integration-service running too (**All services** in IntelliJ), a checkout goes all the way to `SHIPPED`:
 
 1. Pay on the payment simulator page.
 2. Sign in to the warehouse app (or call the API) as `warehouse`.
@@ -116,4 +115,3 @@ A Keycloak realm that predates the `fulfillment-service` client needs it and the
   - claim and pack rules, including two workers claiming at once
   - the `label.request` content
   - `label.result` to `fulfillment.shipped`, once, with unsafe links dropped
-- **`CarrierSimulatorIT`** takes an order from `payment.captured` to `fulfillment.shipped` through the simulator.

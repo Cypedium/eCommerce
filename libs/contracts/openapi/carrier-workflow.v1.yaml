@@ -1,0 +1,44 @@
+openapi: 3.1.0
+info:
+  title: Carrier workflow
+  version: 1.0.0
+  description: |
+    Books one shipping label. Called by integration-service; implemented by a workflow per carrier (a Logic App for
+    PostNord, ADR 0014). The address is the workflow's trigger URL, whose query string holds the access signature.
+
+    The status code must say whether a label can exist, because each label costs money:
+
+    - 2xx: a label was booked.
+    - 400, 422: nothing was booked, and the same request will be refused again.
+    - Any other 4xx except 408, and 503: nothing was booked; the caller tries again later.
+    - Anything else, or no answer within 30 s: unknown. The caller does not try again; a person checks with the carrier.
+servers:
+  - url: https://{triggerUrl}
+    variables:
+      triggerUrl: { default: carrier-workflow.example }
+paths:
+  /:
+    post:
+      summary: Book a label for a packed order
+      description: The request is personal data. The workflow must keep it out of its run history and logs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "../amqp/label.request.v1.schema.json" }
+      responses:
+        "200":
+          description: The label
+          content: { application/json: { schema: { $ref: "#/components/schemas/Label" } } }
+        "400": { description: The request is malformed. Nothing was booked. }
+        "422": { description: The carrier refused the request, for example the address. Nothing was booked. }
+        "503": { description: The carrier or the workflow is unavailable. Nothing was booked. }
+components:
+  schemas:
+    Label:
+      type: object
+      required: [trackingNumber]
+      properties:
+        trackingNumber: { type: string, minLength: 1, maxLength: 64 }
+        trackingUrl: { type: string, format: uri, description: https only; anything else is dropped. }
+        labelUrl: { type: string, format: uri, description: The printable label (PDF). https only. }

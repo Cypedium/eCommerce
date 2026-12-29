@@ -27,7 +27,7 @@ Full requirements: [PRD: E-commerce order fulfillment platform](https://claude.a
 | `payment-service` | Payments, refunds | REST (Klarna webhook) |
 | `fulfillment-service` | Pick jobs, shipments | REST (warehouse UI) |
 | `notification-service` | Order emails, delivery log | none (message consumer) |
-| `integration-service` | Kafka to Service Bus bridge, label requests | none (message consumer) |
+| `integration-service` | Shipping labels; later the Kafka to Service Bus bridge | none (message consumer) |
 | `agent-service` | AI agents (from phase 2) | REST |
 
 ## Tech stack
@@ -104,7 +104,7 @@ pnpm --filter admin-web dev
 
 **From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
 
-- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `fulfillment-service` and `notification-service` with the `local` profile, then `admin-web` and `storefront-web`. The frontends use the mock API until you point them at the gateway (see [Frontends against the Java services](#frontends-against-the-java-services)); then `mock-api` is not needed.
+- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `fulfillment-service`, `notification-service` and `integration-service` with the `local` profile, then `admin-web` and `storefront-web`. The frontends use the mock API until you point them at the gateway (see [Frontends against the Java services](#frontends-against-the-java-services)); then `mock-api` is not needed.
 - **Before the first run:**
   - Start the Docker stack.
   - Run `pnpm install`.
@@ -115,7 +115,7 @@ The local stack (`docker-compose.yml`) binds every port to loopback only, on bot
 
 | Service | Address | Notes |
 | --- | --- | --- |
-| PostgreSQL 19 | `localhost:5432` (`POSTGRES_PORT`) | One database and login role per service: `catalog`, `orders`, `inventory`, `payments`, `fulfillment`, `notifications`, plus `keycloak`. A role can connect only to its own database. Created by `local/postgres/init-databases.sh` on the first start |
+| PostgreSQL 19 | `localhost:5432` (`POSTGRES_PORT`) | One database and login role per service: `catalog`, `orders`, `inventory`, `payments`, `fulfillment`, `notifications`, `integration`, plus `keycloak`. A role can connect only to its own database. Created by `local/postgres/init-databases.sh` on the first start; run it again to add a new service's database (see [integration-service](services/integration-service/README.md#run-locally)) |
 | Redis 8 | `localhost:6379` | Password `REDIS_PASSWORD` |
 | Kafka 4.4 (KRaft) | `localhost:9092`, `kafka:29092` from containers | Auto-create is off. `local/kafka/create-topics.sh` creates the saga topics (3 partitions each) |
 | RabbitMQ 4.4 | `localhost:5672`, UI at http://localhost:15672 | User `RABBITMQ_USER` / `RABBITMQ_PASSWORD`. Services declare their own queues |
@@ -145,7 +145,7 @@ To sign in to the frontends with Keycloak while the mock API still stands in for
 
 ### Frontends against the Java services
 
-With the Docker stack and all six services running, point both apps at the gateway instead of the mock API:
+With the Docker stack and all seven services running, point both apps at the gateway instead of the mock API:
 
 1. **Storefront:** in `frontend/storefront-web/.env`, set:
    - `NUXT_API_BASE_URL=http://localhost:8000`
@@ -180,7 +180,7 @@ The containers restart by themselves when Docker Desktop or the machine restarts
 
 Integration tests use Testcontainers, so Docker must be running. Each module starts its Postgres, Kafka, RabbitMQ, Redis and Mailpit once and shares them between its test classes ([libs/test-support](libs/test-support/README.md)).
 
-`-T 1C` builds the six services at the same time once platform-starter is done. Each service's tests run 3–5 times slower then, because they share the CPU and Docker, so use it on a machine with spare cores and memory for Docker, not on a small CI runner. A failure is easier to read without it: the modules' logs interleave.
+`-T 1C` builds the seven services at the same time once platform-starter is done. Each service's tests run 3–5 times slower then, because they share the CPU and Docker, so use it on a machine with spare cores and memory for Docker, not on a small CI runner. A failure is easier to read without it: the modules' logs interleave.
 
 `-pl` builds one module against the others' last installed versions. After changing platform-starter or test-support, run `./mvnw install -pl libs/test-support,libs/platform-starter -DskipTests` first, or add `-am`.
 

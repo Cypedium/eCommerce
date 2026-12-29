@@ -66,7 +66,6 @@ platform:
 fulfillment:
   order-service-url: ${ORDER_SERVICE_URL:http://localhost:8103}
   catalog-graphql-url: ${CATALOG_GRAPHQL_URL:http://localhost:8101/graphql}
-  carrier-simulator: false
   topics:
     payment-captured: payment.captured
     packed: fulfillment.packed

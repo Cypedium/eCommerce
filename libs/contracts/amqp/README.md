@@ -11,8 +11,8 @@ Every message has:
 | Queue | Schema | Producer | Consumer | Reply to |
 | --- | --- | --- | --- | --- |
 | `fulfillment.pick` | [v1](fulfillment.pick.v1.schema.json) | fulfillment-service | fulfillment-service | — |
-| `label.request` | [v1](label.request.v1.schema.json) | fulfillment-service | integration-service (locally the carrier simulator) | `label.result` |
-| `label.result` | [v1](label.result.v1.schema.json) | integration-service (locally the carrier simulator) | fulfillment-service | — |
+| `label.request` | [v1](label.request.v1.schema.json) | fulfillment-service | integration-service | `label.result` |
+| `label.result` | [v1](label.result.v1.schema.json) | integration-service | fulfillment-service | — |
 | `notify.email` | [v1](notify.email.v1.schema.json) | notification-service | notification-service | — |
 
 ## Topology

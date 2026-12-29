@@ -350,9 +350,7 @@ class InventoryServiceIT {
         grpc("order-service").reserveStock(reserve(order, line(a, 5)));
         grpc("order-service").releaseStock(release(order));
 
-        List<Instant> times = jdbc.queryForList("select occurred_at from platform.outbox where topic = "
-                + "'inventory.stock-changed' and message_key = ? order by seq", java.sql.Timestamp.class, a).stream()
-                .map(java.sql.Timestamp::toInstant).toList();
+        List<Instant> times = occurredAt(a);
         assertThat(times).as("set, reserved, released").hasSize(3).isSorted().doesNotHaveDuplicates();
         assertThat(times.get(1)).isAfter(aheadOfUs);
     }
@@ -523,6 +521,19 @@ class InventoryServiceIT {
     }
 
     @Test
+    void savingTheSameNumberTellsTheCatalogAgainWithALaterTime() {
+        String a = product(5);
+        grpc("order-service").reserveStock(reserve(orderId(), line(a, 2)));
+        int events = outbox("inventory.stock-changed", a).size();
+
+        assertThat(put("admin", a, "{\"onHand\":5,\"expectedOnHand\":5}").getStatusCode().value()).isEqualTo(200);
+
+        assertThat(outbox("inventory.stock-changed", a)).hasSize(events + 1)
+                .last().satisfies(p -> assertThat(p).contains("\"available\":3"));
+        assertThat(occurredAt(a)).as("the catalog keeps only a later level").isSorted().doesNotHaveDuplicates();
+    }
+
+    @Test
     void adminCannotDropOnHandBelowReserved() {
         String a = product(5);
         grpc("order-service").reserveStock(reserve(orderId(), line(a, 4)));
@@ -680,6 +691,13 @@ class InventoryServiceIT {
     private List<String> outbox(String topic, String key) {
         return jdbc.queryForList("select payload::text from platform.outbox where topic = ? and message_key = ? order by seq",
                 String.class, topic, key);
+    }
+
+    /** Times of the product's stock events, in the order they were written. */
+    private List<Instant> occurredAt(String productId) {
+        return jdbc.queryForList("select occurred_at from platform.outbox where topic = "
+                + "'inventory.stock-changed' and message_key = ? order by seq", java.sql.Timestamp.class, productId).stream()
+                .map(java.sql.Timestamp::toInstant).toList();
     }
 
     private static void sendPayment(String topic, String orderId) {

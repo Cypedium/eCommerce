@@ -65,6 +65,36 @@ describe("product form", () => {
     expect((view.get("#name").element as HTMLInputElement).value).toBe("Blanket");
   });
 
+  it("keeps the product's other photos and says so", async () => {
+    const images = [1, 2, 3].map((n) => ({ url: `https://img.test/${n}.jpg`, alt: `Photo ${n}` }));
+    const update = vi.fn().mockResolvedValue(product(5));
+    const { view, save } = await open("/products/p1", { product: async () => ({ ...product(4), images }), update });
+    expect(view.text()).toContain("More photos on this product: 2.");
+    await save("Blanket");
+    expect(update.mock.calls[0]![1].images).toEqual(images);
+  });
+
+  it("shows which fields the service refused", async () => {
+    const violations = [
+      { field: "input.sku", message: "must match the format" },
+      { field: "input.currency", message: "must be SEK" },
+    ];
+    const update = vi.fn().mockRejectedValue(new ApiError({ title: "Catalog error", status: 502, detail: "Invalid input", violations }));
+    const { view, save } = await open("/products/p1", { product: async () => product(4), update });
+    await save("Blanket");
+    expect(view.get("#sku-error").text()).toContain("must match the format");
+    expect(view.get("#sku").attributes("aria-invalid")).toBe("true");
+    expect(view.get("[role=alert]").text()).toBe("Fix the highlighted fields. The server refused currency: must be SEK.");
+  });
+
+  it("asks for a category before sending anything", async () => {
+    const update = vi.fn();
+    const { view, save } = await open("/products/p1", { product: async () => ({ ...product(4), categories: [] }), update });
+    await save("Blanket");
+    expect(view.get("#categorySlugs-error").text()).toBe("Choose at least one category.");
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("cannot save a product that did not load", async () => {
     const { view } = await open("/products/p1", { product: async () => null });
     expect(view.get("button[type=submit]").attributes("disabled")).toBeDefined();

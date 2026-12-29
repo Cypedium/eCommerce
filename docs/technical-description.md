@@ -254,6 +254,8 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | A service's database | Its API calls fail; its Kafka listeners stop on the failing record and retry it | Resumes when the database is back; no event is skipped |
 | A pod dies mid-work | Its transaction rolls back. Uncommitted Kafka records and unacknowledged RabbitMQ messages are redelivered. | Idempotency absorbs the duplicates |
 
+The admin app warns about orders that have been packed but not shipped, or paid but missing from the pick queue, for 15 minutes ([admin-web README](../frontend/admin-web/README.md#stuck-orders)).
+
 Dead-letter queues are replayed by hand, for example with **Move messages** in the RabbitMQ management UI. That needs the shovel plugins.
 
 ## 6. Security
@@ -449,7 +451,7 @@ MVP targets still to be measured with load tests:
 | Gap | Impact | Plan |
 | --- | --- | --- |
 | No PostNord workflow yet | integration-service simulates the labels locally and cannot run elsewhere | Next: a Logic App and the PostNord sandbox |
-| Nothing alerts anyone about dead letters or unknown label bookings | A packed order can wait unnoticed | A warning in the admin app |
+| Stuck orders are shown only in the admin app, without the exact cause. Nothing shows unsent emails. | Nobody is told unless the app is open | Alerts on stuck orders and dead-letter queues, with the observability stack |
 | No Kafka → Service Bus/Event Grid bridge | None: nothing reads it yet | P2–P3 |
 | Emails sent only to Mailpit so far; bounces are not noticed | A real mail server's settings are untested | Azure Communication Services over SMTP, with the Azure deployment |
 | Klarna adapter not run against the real Playground | Only tested against `FakeKlarna` | Run once credentials exist |

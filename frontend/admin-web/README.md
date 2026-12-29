@@ -6,13 +6,24 @@ One Vue 3 SPA for store admins and warehouse staff, with role-based routes (Vite
 
 | Route | Role | What it does |
 | --- | --- | --- |
-| `/orders` | `admin` | Order dashboard: counts by status, filter by status and date (ADM-1). Refreshes every 10 s |
-| `/orders/:id` | `admin` | Status history of every saga step and the failed step, if any |
+| `/orders` | `admin` | Order dashboard: counts by status, filter by status and date (ADM-1). Refreshes every 10 s. Warns about [stuck orders](#stuck-orders) |
+| `/orders/:id` | `admin` | Status history of every saga step and the failed step, if any. For a stuck order, what to do about it |
 | `/products`, `/products/new`, `/products/:id` | `admin` | Create and edit products (catalog GraphQL mutations), see stock levels and set stock on hand. A save is refused if someone else changed the product, or the stock changed, since the page showed it. Fields the service refuses are marked in the form. Only the first photo can be edited; saving keeps the others |
 | `/warehouse` | `warehouse`, `admin` | Pick queue: workers claim the oldest job, tick off items, and mark it packed or release it. Admins see the queue and can release any claimed job. Large touch targets for tablets |
 | `/` | any staff | Sends admins to `/orders`, warehouse staff to `/warehouse` |
 
 The router hides pages a role cannot use. The services still check every role on every call (401/403); the UI is not the security boundary.
+
+## Stuck orders
+
+An order counts as stuck when it has not moved for 15 minutes and is either:
+
+- **packed but not shipped**: the label or its answer is missing
+- **paid but not in the pick queue**: its pick job is missing. A paid order whose job waits for a worker is fine.
+
+The order dashboard checks every 30 s, whatever its date filter. A missing pick job is reported only at the second check in a row, and never while the pick queue returns its maximum of 200 jobs, because the list may then be incomplete. The rules are in [stuck-orders.ts](src/utils/stuck-orders.ts).
+
+The app cannot tell the exact cause (that is in the logs and RabbitMQ), does not show unsent emails, and notifies nobody who does not have it open.
 
 ## Sign-in
 

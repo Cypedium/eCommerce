@@ -35,7 +35,7 @@ Rejected:
 
 ## Consequences
 
-- An order with an unknown booking stays `PACKED` until someone follows the steps in the [service README](../../services/integration-service/README.md#when-the-outcome-is-unknown). The service logs an error, but nothing alerts anyone yet.
+- An order with an unknown booking stays `PACKED` until someone follows the steps in the [service README](../../services/integration-service/README.md#when-the-outcome-is-unknown). The service logs an error, and the admin app shows the order as stuck after 15 minutes (added 2026-12-29).
 - fulfillment-service no longer reaches "Shipped" on its own locally: integration-service must run too.
 - The workflow must keep to the status code rules. Answering 500 when nothing was booked is safe but needs a person; answering 503 when a label was booked gives two labels.
 - A Postgres volume created earlier needs the `integration` database added (one command, see the service README).

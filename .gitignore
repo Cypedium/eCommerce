@@ -6,6 +6,7 @@ dist/
 .nitro/
 .cache/
 coverage/
+test-results/
 target/
 
 # local secrets

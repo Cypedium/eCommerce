@@ -12,7 +12,9 @@ export default defineConfig({
   // The first visit to each page is slow: the dev servers compile it then.
   timeout: 180_000,
   expect: { timeout: 20_000 },
-  reporter: "list",
+  // In CI, also marks failures on the pull request.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  forbidOnly: !!process.env.CI,
   use: {
     ...devices["Desktop Chrome"],
     // Kept only for a failed test. A trace can contain the test users' password and tokens: do not share it.

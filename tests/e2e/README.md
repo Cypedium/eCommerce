@@ -38,6 +38,12 @@ pnpm --dir tests/e2e test --headed    # watch it
 - **The carts of `anna` and `bertil` must be empty.** A run that fails before checkout can leave a product there.
 - **An order left unpaid** by a failed run is cancelled after 15 minutes. If that happens during a later run, its returned unit can fail the stock check once.
 
+## In CI
+
+The **End to end** job in [ci.yml](../../.github/workflows/ci.yml) runs the same tests on every pull request. It builds everything and starts a fresh stack with [start-ci-stack.sh](scripts/start-ci-stack.sh), using passwords made up for that run and the production builds of both frontends. It is not a required check yet.
+
+When it fails, the run has an `end-to-end-logs` artifact for 7 days, with every log and the screenshots. Traces are left out, because anyone can download it.
+
 ## When it fails
 
 `test-results/` (git-ignored) has a screenshot and a trace of the failed test. Open the trace with `pnpm --dir tests/e2e exec playwright show-trace <path>/trace.zip`.

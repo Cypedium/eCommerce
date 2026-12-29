@@ -18,7 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "management.server.port=0",
         "fulfillment.carrier-simulator=true",
-        "fulfillment.retry-delays=200ms,400ms",
+        "platform.work.retry-delays=200ms,400ms",
         "platform.outbox.poll-interval=100ms"
 })
 class CarrierSimulatorIT extends FulfillmentITSupport {

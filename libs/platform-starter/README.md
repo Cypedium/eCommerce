@@ -27,6 +27,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | Virtual threads | `spring.threads.virtual.enabled` defaults to `true`: requests, `@Scheduled` jobs and Kafka and RabbitMQ listeners run on virtual threads, so requests waiting on the database, HTTP or gRPC no longer use up a fixed thread pool. The database pool (Hikari, 10 connections by default) still limits concurrent queries. Set by `PlatformDefaults` as a default property, so a service can turn it off. |
 | Calls to other services | With `spring-boot-starter-security-oauth2-client` in the service and a client-credentials registration, `ServiceToken` gives the service's own access token (cached until shortly before it expires, usable from listeners and jobs) and `ServiceRestClients.create(baseUrl)` builds a `RestClient` with timeouts and that token as `Authorization: Bearer`. The registration's id defaults to `spring.application.name`; the service fails to start if it is missing. For gRPC, pass `token::value` to Spring gRPC's `BearerTokenAuthenticationInterceptor`. |
 | Kafka listener retries | With Kafka on the classpath, a listener that throws gets the record again with exponential backoff (1 s, doubling, at most 1 min apart) and no attempt limit, instead of spring-kafka's ten immediate tries and skip. The records behind it on the partition wait, so per-key order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause, never the payload. |
+| RabbitMQ work queues | With `spring-boot-starter-rabbitmq` in the service, `WorkPublisher.send(queue, messageId, payload, replyTo)` sends a work item and returns only when RabbitMQ has queued it; if the queue is gone, the topology is declared again and the item sent once more. `WorkRunner.run(message, work)` retries a failed item through wait queues (10 s, then 1 min) and then moves it to `<queue>.dlq`. A `PermanentFailure` goes there at once. The publisher settings this needs (confirms, returns, mandatory) are set by `PlatformDefaults`: do not turn them off. Decision: [ADR 0006](../../docs/adr/0006-fulfillment-service.md). |
 
 ## Configuration
 
@@ -51,6 +52,7 @@ Shared Spring Boot auto-configuration for every Java service. Add the dependency
 | `platform.kafka.retry.initial-interval` | `1s` | Wait before a failed record's second attempt. |
 | `platform.kafka.retry.multiplier` | `2.0` | Factor applied to the wait after each failure. |
 | `platform.kafka.retry.max-interval` | `1m` | Longest wait between attempts. Keep it well below `max.poll.interval.ms` (5 min), or Kafka moves the partition to another pod. |
+| `platform.work.retry-delays` | `10s,1m` | Waits before the second, third, … attempt of a RabbitMQ work item. One more attempt than delays, then the dead-letter queue. The number of delays is the number of wait queues; removing one leaves an unused queue behind. |
 
 Recommended for every service, so Kubernetes can probe it without a token:
 
@@ -96,6 +98,26 @@ Each Kafka record carries the aggregate ID as key, the JSON payload as value, an
 
 A listener throws only for failures that can heal, such as the database or a broker being down: the record is then retried until it succeeds. It validates the event first and logs and skips a malformed one, and treats an event for an unknown aggregate as a no-op. A record that always fails would block its partition.
 
+## Using work queues
+
+Declare the queues once. The starter adds the exchanges, and `consumedQueue` adds the wait queues and the dead-letter queue:
+
+```java
+@Bean
+Declarables queues(WorkTopology topology) {
+    List<Declarable> queues = topology.consumedQueue("fulfillment.pick");   // consumed here
+    queues.add(WorkTopology.workQueue("label.request"));                    // only sent to
+    return new Declarables(queues);
+}
+
+@RabbitListener(queues = "fulfillment.pick")
+public void onPick(Message message) {
+    runner.run(message, this::openPickJob);   // throw PermanentFailure for an item that can never succeed
+}
+```
+
+An item can arrive twice, so the work must be idempotent, for example through a unique order ID. The queue layout is in [libs/contracts/amqp](../contracts/amqp/README.md).
+
 ## Overriding
 
 Every bean backs off if the service defines its own:
@@ -105,6 +127,7 @@ Every bean backs off if the service defines its own:
 - Any `ResponseEntityExceptionHandler` replaces `PlatformExceptionHandler`.
 - Any Kafka `CommonErrorHandler` replaces the backoff handler.
 - `OAuth2AuthorizedClientManager`, `ServiceToken`, `ServiceRestClients`.
+- `WorkTopology`, `WorkPublisher`, `WorkRunner`.
 
 ## Not yet included
 
@@ -131,3 +154,5 @@ Every bean backs off if the service defines its own:
 `ServiceClientsTest` checks the registration id default and override, the startup failure for a missing registration, that services without a registration get no client beans, the bearer header, the token request, and the read timeouts of both (against a JDK HTTP server).
 
 `KafkaRetryIT` runs Kafka alone: a listener that fails 15 times, more than spring-kafka's default ten attempts, still gets its record, the next record on the partition waits for it, and each attempt is logged with its cause. `KafkaRetryTest` checks the default schedule, the properties and the back-off rules without Docker.
+
+`WorkQueueIT` runs RabbitMQ alone, with only the starter's settings: a sent item's properties, success on the third attempt, the dead-letter queue after three attempts or at once, a deleted queue, and an item no queue receives. `WorkAutoConfigurationTest` checks the beans and the retry setting without Docker.

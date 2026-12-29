@@ -341,8 +341,9 @@ Everything other services or the frontends depend on lives in [`libs/contracts`]
 - **Health:** probes on a separate management port, without a token.
 - **Messaging (with JDBC, Flyway and Kafka on the classpath):** the outbox and its relay, `IdempotentConsumer`, `EventHeaders`, and the `platform` schema migrations.
 - **Kafka listener retries (with Kafka on the classpath):** a `DefaultErrorHandler` with unlimited exponential backoff (`platform.kafka.retry.*`) that logs every failed attempt.
+- **RabbitMQ work queues (with RabbitMQ on the classpath):** confirmed sending, retries through wait queues (`platform.work.retry-delays`) and dead-letter queues ([ADR 0006](adr/0006-fulfillment-service.md)).
 
-Every bean backs off when a service defines its own. Not in the starter yet: the RabbitMQ retry helpers, still in fulfillment-service until a second service needs them (ADR 0006).
+Every bean backs off when a service defines its own.
 
 ## 10. Frontends
 

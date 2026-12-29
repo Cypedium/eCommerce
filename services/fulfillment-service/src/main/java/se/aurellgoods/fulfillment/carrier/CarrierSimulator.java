@@ -11,12 +11,12 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import se.aurellgoods.fulfillment.messaging.PermanentFailure;
-import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
-import se.aurellgoods.fulfillment.messaging.WorkRunner;
 import se.aurellgoods.fulfillment.saga.LabelRequests;
 import se.aurellgoods.fulfillment.saga.LabelResultWorker;
+import se.aurellgoods.platform.work.PermanentFailure;
+import se.aurellgoods.platform.work.WorkPublisher;
+import se.aurellgoods.platform.work.WorkRunner;
 
 /**
  * Local stand-in for integration-service and the PostNord sandbox (ADR 0006): answers every label.request with a

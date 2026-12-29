@@ -16,7 +16,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Admin and warehouse app (Vue) | ✅ Built: orders, products, stock, pick queue, role-based pages |
 | Mock API | ✅ Stands in for APIM, the services and sign-in, for frontend work without the Java services |
 | Local gateway | ✅ nginx on port 8000 stands in for APIM, so both apps run against the Java services |
-| Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak |
+| Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak, Mailpit |
 | Sign-in | ✅ Both apps sign in with Keycloak locally. Warehouse staff who sign in at the storefront go straight to the warehouse page in admin-web, and back to the storefront when they sign out. |
 | Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
@@ -25,7 +25,8 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | order-service | ✅ Redis carts priced from the catalog, idempotent checkout with gRPC stock reservation, `order.placed` via the outbox, order history, saga state from payment and fulfillment events, 15-min payment timeout |
 | payment-service | ✅ Klarna Hosted Payment Page in test mode, opened on `order.placed`; capture once both the approval and `inventory.stock-reserved` are in; status endpoint for the storefront; local payment simulator; 15-min deadline from the order |
 | fulfillment-service | ✅ Pick jobs from `payment.captured` (order and SKUs read from order-service and catalog-service), warehouse claim and pack API, label requests and results on RabbitMQ with retry and dead-letter queues, `fulfillment.shipped`; local carrier simulator until integration-service exists |
-| Other Java services | 🔜 Next: notification-service and integration-service. Both apps already run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
+| notification-service | ✅ Order confirmed and order shipped emails (HTML and text) over SMTP, once per order, with retries and a dead-letter queue; Mailpit catches them locally |
+| Other Java services | 🔜 Next: integration-service. Both apps already run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -49,7 +50,7 @@ flowchart LR
         INV[inventory-service<br/>gRPC]
         PAY[payment-service<br/>Klarna test]
         FUL[fulfillment-service<br/>pick jobs]
-        NOT[notification-service]
+        NOT[notification-service<br/>emails]
         INT[integration-service]
     end
 
@@ -71,9 +72,10 @@ flowchart LR
     APIM --> FUL
     ORD -->|gRPC reserve stock| INV
     ORD & INV & PAY & FUL --> KAFKA
-    KAFKA --> CAT & ORD & INV & PAY & FUL & INT
+    KAFKA --> CAT & ORD & INV & PAY & FUL & NOT & INT
     FUL --> RMQ
-    RMQ --> NOT
+    NOT <--> RMQ
+    NOT -->|address, lines| ORD
     RMQ --> INT
     INT --> AZ
     SVC --- PG
@@ -130,7 +132,8 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | PostgreSQL | 19.0 (18 on Azure if 19 is not offered) | One database per service | ✅ |
 | Redis | 8.12.2 | Carts and caching | ✅ order-service carts |
 | Kafka | 4.4.0, KRaft mode (no ZooKeeper) | Order and stock events | ✅ |
-| RabbitMQ | 4.4.2 | Work queues with retry and dead-letter | ✅ fulfillment-service |
+| RabbitMQ | 4.4.2 | Work queues with retry and dead-letter | ✅ fulfillment-service, notification-service |
+| Mailpit | 1.35.1 | Catches the emails locally | ✅ |
 | Keycloak | 26.8.3 | Sign-in locally and in CI | ✅ |
 | Entra External ID | — | Sign-in in Azure | 🔜 |
 | Strimzi | 1.2 | Kafka on Kubernetes | 🔜 |
@@ -169,6 +172,7 @@ services/inventory-service/ stock and reservations (gRPC, admin REST)
 services/order-service/     carts, checkout, orders, saga state (REST)
 services/payment-service/   payments through Klarna test mode (REST, Klarna webhook)
 services/fulfillment-service/ pick jobs, label requests, shipments (REST, RabbitMQ)
+services/notification-service/ order emails (Kafka, RabbitMQ, SMTP)
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema, OpenAPI specs, event schemas (contract first)
@@ -192,11 +196,12 @@ Still to come: the other services, `integration/`, `deploy/`, `infra/`, `tests/`
 | Mock API | http://localhost:4000 |
 | Keycloak (realm `shop`, admin console at `/admin`) | http://localhost:8080 |
 | RabbitMQ management | http://localhost:15672 |
+| Emails (Mailpit) | http://localhost:8025 |
 | PostgreSQL · Redis · Kafka | `localhost:5432` · `6379` · `9092` |
 
 ```bash
 cp .env.example .env              # fill in the empty values
-docker compose up -d --wait       # Kafka, RabbitMQ, Postgres, Redis, Keycloak
+docker compose up -d --wait       # Kafka, RabbitMQ, Postgres, Redis, Keycloak, Mailpit
 pnpm install
 pnpm dev:mock-api                 # terminal 1
 pnpm --filter storefront-web dev  # terminal 2
@@ -213,7 +218,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 76%, shared 99% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 76 tests, 91% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 27 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 76 tests, 91% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 27 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines; `notification-service` 14 tests, 94% lines |
 
 ## Documents
 
@@ -240,11 +245,13 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0010](adr/0010-local-api-gateway.md) | Local nginx gateway in front of the Java services; the storefront BFF waits for the payment page after checkout |
 | [ADR 0011](adr/0011-payment-authorized-event.md) | `payment.authorized` stops the 15-minute saga and reservation timers |
 | [ADR 0012](adr/0012-catalog-reads-need-only-a-token.md) | Catalog reads need a valid token, but no particular role or scope |
+| [ADR 0013](adr/0013-notification-service.md) | Order emails: triggers, address read when sending, once per order, retries, SMTP |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |
 | [order-service](../services/order-service/README.md) | Cart, checkout and order APIs, saga, configuration |
 | [payment-service](../services/payment-service/README.md) | Payment status API, Klarna and the simulator, events, configuration |
 | [fulfillment-service](../services/fulfillment-service/README.md) | Pick job API, saga flow, work queues, carrier simulator, configuration |
+| [notification-service](../services/notification-service/README.md) | Emails, retries, mail server settings, adding the Keycloak client |
 | [RabbitMQ contracts](../libs/contracts/amqp/README.md) | Work messages, retry and dead-letter topology |
 | [Event contracts](../libs/contracts/events/README.md) | Kafka event schemas and rules |

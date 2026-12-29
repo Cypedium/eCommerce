@@ -53,7 +53,7 @@ An order goes from checkout to "Shipped" with one manual step, the warehouse's "
 | order-service | Carts, checkout, orders, saga state | REST | `orders`, Redis | 8103 / 9103 |
 | payment-service | Klarna payments, the shopper's pay link | REST, Klarna webhook | `payments` | 8104 / 9104 |
 | fulfillment-service | Pick jobs, label requests, shipments | REST | `fulfillment` | 8105 / 9105 |
-| notification-service | Emails (**planned**) | RabbitMQ consumer | `notifications` | — |
+| notification-service | Order emails | Kafka and RabbitMQ consumer | `notifications` | 8106 / 9106 |
 | integration-service | Kafka → Azure bridge, carrier labels (**planned**) | RabbitMQ and Kafka consumer | — | — |
 
 Each Java service is a Spring Boot 4.2 application on Java 25, built by the Maven parent in the repo root. Requests, scheduled jobs and listeners run on virtual threads (set by platform-starter). They share one library, [platform-starter](../libs/platform-starter/README.md) (§9). A service is a single deployable with its own database. There are no shared tables and no cross-service database reads (CLAUDE.md §4).
@@ -81,6 +81,8 @@ Inside a service the layers are the same everywhere: thin controllers or listene
 | order-service → inventory-service | gRPC `ReserveStock`, `ReleaseStock` | Client credentials, `inventory.reserve` | Reserve at checkout; release on timeout | 3 s deadline. The channel, token and inventory's signing keys are prepared at start-up, so a cold first call does not spend it |
 | fulfillment-service → order-service | REST `GET /v1/admin/orders/{id}` | Client credentials, `orders.read` | Lines and shipping address for the pick job | 2 s connect, 5 s read |
 | fulfillment-service → catalog-service | GraphQL `productsByIds` | Client credentials, `catalog.read` | SKUs | 2 s connect, 5 s read |
+| notification-service → order-service | REST `GET /v1/admin/orders/{id}` | Client credentials, `orders.read` | Address, lines and total for the emails | 2 s connect, 5 s read |
+| notification-service → mail server | SMTP (Mailpit locally) | None locally; login over STARTTLS in Azure | Order emails | 5 s connect, 10 s read |
 | payment-service → Klarna | REST (Payments, HPP, Order Management) | Basic auth (Playground API key) | Session, authorization, capture, cancel | 3 s connect, 10 s read |
 | Klarna → payment-service | REST webhook | Per-payment secret in the URL | "Status changed" nudge | — |
 | Kubernetes → every service | HTTP, management port | None (cluster-internal port) | Liveness and readiness | — |
@@ -129,6 +131,7 @@ sequenceDiagram
     F->>C: RabbitMQ label.request
     C-->>F: RabbitMQ label.result (tracking number)
     F--)O: fulfillment.shipped → SHIPPED
+    Note over S: notification-service emails the shopper<br/>on payment.captured and fulfillment.shipped
 ```
 
 ### Steps
@@ -139,11 +142,11 @@ sequenceDiagram
 | Stock held | gRPC reserve | inventory-service | `inventory.stock-reserved` → payment-service may capture once authorized |
 | Order placed | `order.placed` | order-service | payment-service creates the payment and the Klarna session |
 | Approved | `payment.authorized` | payment-service | order-service and inventory-service stop their 15-minute timers |
-| Paid | `payment.captured` | payment-service | order-service `PAYMENT_CAPTURED`; inventory commits the units; fulfillment-service queues the pick job |
+| Paid | `payment.captured` | payment-service | order-service `PAYMENT_CAPTURED`; inventory commits the units; fulfillment-service queues the pick job; notification-service emails the confirmation |
 | Picked | `fulfillment.pick` (RabbitMQ) | fulfillment-service | Its own worker opens the pick job |
 | Packed | Warehouse click | fulfillment-service | `fulfillment.packed`: order-service `PACKED`; fulfillment-service queues `label.request` |
 | Labelled | `label.result` (RabbitMQ) | carrier simulator (integration-service later) | fulfillment-service stores the shipment and publishes `fulfillment.shipped` |
-| Shipped | `fulfillment.shipped` | fulfillment-service | order-service `SHIPPED` with tracking; notification-service emails (**planned**) |
+| Shipped | `fulfillment.shipped` | fulfillment-service | order-service `SHIPPED` with tracking; notification-service emails the tracking number |
 
 Payment capture needs two independent inputs, the shopper's approval through Klarna and `inventory.stock-reserved` through Kafka. Whichever arrives second triggers the capture.
 
@@ -155,7 +158,7 @@ Payment capture needs two independent inputs, the shopper's approval through Kla
 | Payment declined, cancelled, rejected by fraud check, or refused by Klarna | `payment.failed` with a reason. inventory releases the units; order-service shows `PAYMENT_FAILED`. |
 | Shopper never pays | Three timers end it: after 14 minutes the payment fails as `EXPIRED` (counted from the order's `placedAt`); after 15 minutes the order is `CANCELLED` and its stock released over gRPC, and the reservation expires in inventory-service. Whichever fires first wins; the others become no-ops because states only move forward. |
 | Payment approved, but the capture is slow | `payment.authorized` has stopped the order's and the reservation's timers, so both wait until the payment is captured or fails ([ADR 0011](adr/0011-payment-authorized-event.md)). |
-| Payment captured after the order was cancelled | inventory sells the units if they are still free, or logs an error without overselling. order-service and fulfillment-service log an error for an admin, and no pick job is opened. Refunds are P2. |
+| Payment captured after the order was cancelled | inventory sells the units if they are still free, or logs an error without overselling. order-service and fulfillment-service log an error for an admin, and no pick job is opened and no confirmation is emailed. Refunds are P2. |
 | Late or repeated events | Ignored. Each consumer checks the current state (forward-only) and skips event IDs it has seen. |
 | Events that overtake each other (different topics) | order-service accepts `fulfillment.packed` and `fulfillment.shipped` even before `payment.captured`, since only paid orders are packed. The overtaken event is ignored when it arrives. |
 
@@ -208,6 +211,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | Stock reservation | inventory-service is idempotent by order ID and stores failures too. |
 | Payment | One payment per order (unique `order_id`). Klarna capture carries `Klarna-Idempotency-Key: capture-<paymentId>`. |
 | Pick job, shipment | Unique per order. RabbitMQ `message-id` is the order ID. |
+| Email | One delivery-log row per order and email type, written in the same transaction as the sending. Only a crash between sending and commit can send an email twice ([ADR 0013](adr/0013-notification-service.md)). |
 | Warehouse clicks | Claim and packed are idempotent for the worker who holds the job. |
 
 ### Concurrency control
@@ -223,7 +227,7 @@ At-least-once delivery means every receiver must tolerate duplicates:
 
 | Mechanism | Where | Schedule |
 | --- | --- | --- |
-| RabbitMQ work retries | fulfillment-service (`fulfillment.pick`, `label.result`) | 3 attempts: wait 10 s, then 1 min, then `<queue>.dlq`. Malformed or impossible items go to the DLQ at once. The wait is a per-message TTL on `<queue>.retry.<n>`, reached through the `work.retry` exchange ([amqp contracts](../libs/contracts/amqp/README.md)). |
+| RabbitMQ work retries | fulfillment-service (`fulfillment.pick`, `label.result`), notification-service (`notify.email`) | 3 attempts: wait 10 s, then 1 min (emails: 1 min, then 10 min), then `<queue>.dlq`. Malformed or impossible items go to the DLQ at once. The wait is a per-message TTL on `<queue>.retry.<n>`, reached through the `work.retry` exchange ([amqp contracts](../libs/contracts/amqp/README.md)). |
 | Kafka listener backoff ([ADR 0007](adr/0007-kafka-listener-retries.md)) | Every consuming service (platform-starter) | 1 s, doubling, at most 1 min apart, without limit. The records behind a failing one on the same partition wait, so per-order order is kept. Each failed attempt is logged as a warning with topic, partition, offset, key and cause. Listeners skip malformed events themselves and throw only for failures that can heal. |
 | Payment sweep | payment-service | Every 10 s: open payments are advanced. Covers lost callbacks, Klarna outages and local runs. |
 | Saga timeout | order-service | Every 30 s: orders unchanged for 15 min in `PLACED`/`STOCK_RESERVED` are cancelled, unless their payment is authorized |
@@ -237,11 +241,12 @@ At-least-once delivery means every receiver must tolerate duplicates:
 | --- | --- | --- |
 | catalog-service | Cart and checkout give 503; pick jobs wait for their retries | Retry checkout with the same key. A pick item reaches the DLQ after about 70 s. |
 | inventory-service | Checkout gives 503; payment events queue up in Kafka | Consumers catch up on restart. Timed-out orders rely on inventory's own expiry. |
-| order-service | No checkout; saga events queue up in Kafka | Catches up on restart. Pick items reach the DLQ after about 70 s. |
+| order-service | No checkout; saga events queue up in Kafka | Catches up on restart. Pick items reach the DLQ after about 70 s, emails after about 11 min. |
 | payment-service | `order.placed` waits; no pay link | Catches up on restart. Orders still time out at 15 min. |
+| Mail server | Emails wait; orders are not affected | Retried after 1 min and 10 min, then the DLQ |
 | Klarna | 5xx and timeouts: the payment waits and the sweep retries until the deadline. 4xx: `FAILED` (`ERROR`). | Automatic, until the deadline |
 | Kafka | Outbox rows accumulate; consumers pause | The relay sends the backlog in order |
-| RabbitMQ | Packing still works (outbox); pick jobs and label requests wait | fulfillment's Kafka listeners retry until RabbitMQ is back |
+| RabbitMQ | Packing still works (outbox); pick jobs, label requests and emails wait | The Kafka listeners of fulfillment-service and notification-service retry until RabbitMQ is back |
 | A service's database | Its API calls fail; its Kafka listeners stop on the failing record and retry it | Resumes when the database is back; no event is skipped |
 | A pod dies mid-work | Its transaction rolls back. Uncommitted Kafka records and unacknowledged RabbitMQ messages are redelivered. | Idempotency absorbs the duplicates |
 
@@ -272,6 +277,7 @@ Roles become `ROLE_<role>`, and `scope`/`scp` become `SCOPE_<scope>`. Endpoints 
 | `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only. Warehouse staff return to the storefront after signing out (`storefrontUrl`), so Keycloak allows both apps as post-logout targets. | `admin` or `warehouse` |
 | `order-service` | Confidential, service account only | Client credentials | `catalog.read`, `inventory.reserve` |
 | `fulfillment-service` | Confidential, service account only | Client credentials | `orders.read`, `catalog.read` |
+| `notification-service` | Confidential, service account only | Client credentials | `orders.read` |
 
 Service tokens are cached by Spring Security's OAuth2 client and renewed shortly before expiry. A user's token is never forwarded to another service. gRPC carries the token in the `authorization` metadata, checked by a server interceptor. No client allows password grants, and Keycloak MFA is not relied on (unpatched CVE, CLAUDE.md §7).
 
@@ -286,7 +292,7 @@ Service tokens are cached by Spring Security's OAuth2 client and renewed shortly
 ### Personal data, payments and secrets
 
 - **Personal data:**
-  - Shipping address and email live only in `orders.orders` and `fulfillment.pick_job`, and travel only in `label.request` on RabbitMQ.
+  - Shipping address and email live only in `orders.orders` and `fulfillment.pick_job`, and travel only in `label.request` on RabbitMQ and in the emails to the shopper. notification-service reads them when it sends and stores neither.
   - They never appear in Kafka events or logs.
   - Logs carry IDs and exception class names, never payloads or tokens.
 - **Payments (PCI SAQ A):** card data never reaches our services. The shopper pays on Klarna's hosted page. We send Klarna order lines and our order references only.
@@ -306,6 +312,7 @@ Each service owns one PostgreSQL database and role; a role can connect only to i
 | `orders` | order-service | `orders`, `order_line`, `order_history`, order-number sequence | Holds the shipping address and email |
 | `payments` | payment-service | `payment`, `payment_line`, `reserved_order` | Stores the shopper's `sub`, no name or address |
 | `fulfillment` | fulfillment-service | `pick_job`, `pick_job_line`, `shipment` | Copy of the shipping address for packing and labels |
+| `notifications` | notification-service | `email_delivery` | Order ID, email type and time; no address |
 
 **Redis** holds carts: one hash per shopper (`cart:<sub>`), expiring 30 days after the last change. Each change is a single atomic command. catalog-service does not use Redis today.
 
@@ -323,7 +330,7 @@ Everything other services or the frontends depend on lives in [`libs/contracts`]
 | gRPC | `grpc/inventory.v1.proto` | Stubs are generated at build time for inventory-service and order-service |
 | OpenAPI 3.1 | `openapi/*.v1.yaml` (order, payment, fulfillment, inventory admin, common) | REST services, mock API, frontends |
 | Kafka events | `events/*.v1.schema.json` (JSON Schema) | All producers and consumers ([README](../libs/contracts/events/README.md)) |
-| RabbitMQ messages | `amqp/*.v1.schema.json` plus the topology | fulfillment-service, integration-service ([README](../libs/contracts/amqp/README.md)) |
+| RabbitMQ messages | `amqp/*.v1.schema.json` plus the topology | fulfillment-service, notification-service, integration-service ([README](../libs/contracts/amqp/README.md)) |
 
 **Rules:**
 
@@ -381,6 +388,7 @@ A test `JwtDecoder` issues tokens shaped like Keycloak's, and the platform's rea
 | order-service | 27 | 93% |
 | payment-service | 12 | 92% |
 | fulfillment-service | 12 | 94% |
+| notification-service | 14 | 94% |
 | Frontend (4 packages) | 281 | 76–99% |
 
 Commands: `./mvnw verify` (needs Docker), `./mvnw -T 1C verify` (services in parallel), `./mvnw verify -pl services/<name>`, `pnpm test`, `pnpm test:coverage`. Each module's integration tests share one set of containers from `libs/test-support`.
@@ -395,6 +403,7 @@ Commands: `./mvnw verify` (needs Docker), `./mvnw -T 1C verify` (services in par
 | Kafka 4.4 (KRaft) | `localhost:9092` | Saga topics created by `local/kafka/create-topics.sh` |
 | RabbitMQ 4.4 | `localhost:5672`, UI on 15672 | Services declare their own queues |
 | Redis 8 | `localhost:6379` | Password from `.env` |
+| Mailpit 1.35 | http://localhost:8025, SMTP on 1025 | Shows every email sent; nothing leaves the machine |
 | Keycloak 26.8 | http://localhost:8080 | Realm imported on first start only; later realm changes need the admin console, `kcadm.sh`, or `docker compose down -v` |
 | Gateway (nginx 1.30) | http://localhost:8000 | Routes `/v1/*` and `/catalog/graphql` to the services on the host; the frontends' API base URL |
 
@@ -405,7 +414,7 @@ Run the Java services with the `local` profile, either `./mvnw -pl services/<nam
 - answers label requests with the carrier simulator
 - turns DevTools live-reload off
 
-With all five services running, an order reaches "Shipped" in a few seconds after the "packed" click.
+With all six services running, an order reaches "Shipped" in a few seconds after the "packed" click.
 
 ## 13. Deployment (planned)
 
@@ -433,7 +442,8 @@ MVP targets still to be measured with load tests:
 
 | Gap | Impact | Plan |
 | --- | --- | --- |
-| notification-service and integration-service not built | No emails; labels come from the carrier simulator | Next services |
+| integration-service not built | Labels come from the carrier simulator | Next service |
+| Emails sent only to Mailpit so far; bounces are not noticed | A real mail server's settings are untested | Azure Communication Services over SMTP, with the Azure deployment |
 | Klarna adapter not run against the real Playground | Only tested against `FakeKlarna` | Run once credentials exist |
 | No refunds | Payments captured after a cancellation need an admin | P2 |
 | Dead-letter replay is manual | An operator moves messages back | Enable the shovel plugins or add tooling |
@@ -458,11 +468,13 @@ MVP targets still to be measured with load tests:
   - [0010: local gateway](adr/0010-local-api-gateway.md)
   - [0011: payment.authorized](adr/0011-payment-authorized-event.md)
   - [0012: catalog read access](adr/0012-catalog-reads-need-only-a-token.md)
+  - [0013: order emails](adr/0013-notification-service.md)
 - Service READMEs:
   - [catalog](../services/catalog-service/README.md)
   - [inventory](../services/inventory-service/README.md)
   - [order](../services/order-service/README.md)
   - [payment](../services/payment-service/README.md)
   - [fulfillment](../services/fulfillment-service/README.md)
+  - [notification](../services/notification-service/README.md)
   - [platform-starter](../libs/platform-starter/README.md)
 - Overview and versions: [fullstack-description.md](fullstack-description.md). Rules: [CLAUDE.md](../CLAUDE.md). Requirements: [PRD](../PRD%20E-commerce%20order%20fulfillment%20platform.md).

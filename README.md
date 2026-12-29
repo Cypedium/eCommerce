@@ -13,7 +13,7 @@ Full requirements: [PRD: E-commerce order fulfillment platform](https://claude.a
 3. `inventory-service` reserves stock; `payment-service` takes a Klarna payment (test mode, BankID for Swedish bank payments).
 4. On `payment.captured`, `fulfillment-service` creates a pick job on RabbitMQ for the warehouse.
 5. A `label.request` goes through APIM to a Logic App, which gets a label and tracking number from the PostNord sandbox.
-6. The order reaches "Shipped" and `notification-service` emails the customer.
+6. The order reaches "Shipped". `notification-service` emails the customer when the order is confirmed and when it ships.
 
 ## Services
 
@@ -26,7 +26,7 @@ Full requirements: [PRD: E-commerce order fulfillment platform](https://claude.a
 | `inventory-service` | Stock and reservations | gRPC |
 | `payment-service` | Payments, refunds | REST (Klarna webhook) |
 | `fulfillment-service` | Pick jobs, shipments | REST (warehouse UI) |
-| `notification-service` | Templates, delivery log | none (RabbitMQ consumer) |
+| `notification-service` | Order emails, delivery log | none (message consumer) |
 | `integration-service` | Kafka to Service Bus bridge, label requests | none (message consumer) |
 | `agent-service` | AI agents (from phase 2) | REST |
 
@@ -95,7 +95,7 @@ pnpm --filter admin-web dev        # http://localhost:5174
 git clone <repo-url> ecommerce-platform
 cd ecommerce-platform
 cp .env.example .env        # then fill in every empty value (e.g. openssl rand -base64 24)
-docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak, and the gateway on :8000
+docker compose up -d --wait # Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak, Mailpit, and the gateway on :8000
 ./mvnw spring-boot:run -pl services/catalog-service -Dspring-boot.run.profiles=local   # demo catalog; repeat per service, or run them from your IDE
 pnpm install
 pnpm --filter storefront-web dev
@@ -104,7 +104,7 @@ pnpm --filter admin-web dev
 
 **From IntelliJ IDEA:** the shared run configurations in [.run/](.run) appear in the run menu after the Maven import.
 
-- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service` and `fulfillment-service` with the `local` profile, then `admin-web` and `storefront-web`. The frontends use the mock API until you point them at the gateway (see [Frontends against the Java services](#frontends-against-the-java-services)); then `mock-api` is not needed.
+- **All services** starts everything with one click: `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `fulfillment-service` and `notification-service` with the `local` profile, then `admin-web` and `storefront-web`. The frontends use the mock API until you point them at the gateway (see [Frontends against the Java services](#frontends-against-the-java-services)); then `mock-api` is not needed.
 - **Before the first run:**
   - Start the Docker stack.
   - Run `pnpm install`.
@@ -119,6 +119,7 @@ The local stack (`docker-compose.yml`) binds every port to loopback only, on bot
 | Redis 8 | `localhost:6379` | Password `REDIS_PASSWORD` |
 | Kafka 4.4 (KRaft) | `localhost:9092`, `kafka:29092` from containers | Auto-create is off. `local/kafka/create-topics.sh` creates the saga topics (3 partitions each) |
 | RabbitMQ 4.4 | `localhost:5672`, UI at http://localhost:15672 | User `RABBITMQ_USER` / `RABBITMQ_PASSWORD`. Services declare their own queues |
+| Mailpit 1.35 | Inbox at http://localhost:8025, SMTP on `localhost:1025` | Catches every email `notification-service` sends. Nothing leaves your machine |
 | Keycloak 26.8 | http://localhost:8080, admin console at `/admin` | Realm `shop`, imported from `local/keycloak/shop-realm.json` |
 | Gateway (nginx 1.30) | http://localhost:8000 (`GATEWAY_PORT`), on both `127.0.0.1` and `[::1]` | Stands in for APIM: routes `/v1/*` and `/catalog/graphql` to the services on the host and answers CORS for the admin app. Checks no tokens; the services do. Routes in `local/gateway/nginx.conf`, [ADR 0010](docs/adr/0010-local-api-gateway.md) |
 
@@ -130,6 +131,7 @@ Keycloak realm `shop`:
   - `admin-web`: public, Authorization Code with PKCE.
   - `order-service`: confidential, client credentials only, secret `KC_ORDER_SERVICE_CLIENT_SECRET`. Its tokens carry `catalog.read` and `inventory.reserve`.
   - `fulfillment-service`: confidential, client credentials only, secret `KC_FULFILLMENT_SERVICE_CLIENT_SECRET`. Its tokens carry `orders.read` and `catalog.read`.
+  - `notification-service`: confidential, client credentials only, secret `KC_NOTIFICATION_SERVICE_CLIENT_SECRET`. Its tokens carry `orders.read`. To add it to a realm imported earlier, see its [README](services/notification-service/README.md#run-locally).
   - No client allows password grants.
 - **Roles** reach tokens as a flat `roles` claim, the same shape Entra External ID uses, so the apps read both the same way.
 - **No MFA.** Keycloak MFA has an unpatched CVE, see [CLAUDE.md](CLAUDE.md).
@@ -143,7 +145,7 @@ To sign in to the frontends with Keycloak while the mock API still stands in for
 
 ### Frontends against the Java services
 
-With the Docker stack and all five services running, point both apps at the gateway instead of the mock API:
+With the Docker stack and all six services running, point both apps at the gateway instead of the mock API:
 
 1. **Storefront:** in `frontend/storefront-web/.env`, set:
    - `NUXT_API_BASE_URL=http://localhost:8000`
@@ -176,9 +178,9 @@ The containers restart by themselves when Docker Desktop or the machine restarts
 | Contract tests | `./mvnw verify -pl tests/contract` |
 | End-to-end (order to "Shipped") | `pnpm --dir tests/e2e test` |
 
-Integration tests use Testcontainers, so Docker must be running. Each module starts its Postgres, Kafka, RabbitMQ and Redis once and shares them between its test classes ([libs/test-support](libs/test-support/README.md)).
+Integration tests use Testcontainers, so Docker must be running. Each module starts its Postgres, Kafka, RabbitMQ, Redis and Mailpit once and shares them between its test classes ([libs/test-support](libs/test-support/README.md)).
 
-`-T 1C` builds the five services at the same time once platform-starter is done. Each service's tests run 3–5 times slower then, because they share the CPU and Docker, so use it on a machine with spare cores and memory for Docker, not on a small CI runner. A failure is easier to read without it: the modules' logs interleave.
+`-T 1C` builds the six services at the same time once platform-starter is done. Each service's tests run 3–5 times slower then, because they share the CPU and Docker, so use it on a machine with spare cores and memory for Docker, not on a small CI runner. A failure is easier to read without it: the modules' logs interleave.
 
 `-pl` builds one module against the others' last installed versions. After changing platform-starter or test-support, run `./mvnw install -pl libs/test-support,libs/platform-starter -DskipTests` first, or add `-am`.
 

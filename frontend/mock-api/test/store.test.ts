@@ -203,6 +203,25 @@ describe("mock store saga", () => {
     expect(store.setStock("prod-1004", 10)).toEqual({ productId: "prod-1004", onHand: 10, reserved: 3, available: 7 });
   });
 
+  it("refuses a product edit based on an older version", () => {
+    const { store } = setup();
+    const [opened] = store.productsByIds(["prod-1004"]);
+    const input = {
+      slug: opened!.slug,
+      sku: opened!.sku,
+      name: opened!.name,
+      description: opened!.description,
+      priceAmount: 79900,
+      currency: "SEK",
+      categorySlugs: opened!.categories.map((category) => category.slug),
+      images: opened!.images,
+      attributes: opened!.attributes,
+    };
+    const saved = store.updateProduct("prod-1004", input, opened!.version);
+    expect(status(() => store.updateProduct("prod-1004", { ...input, priceAmount: 1 }, opened!.version))).toBe(409);
+    expect(store.updateProduct("prod-1004", input, saved.version).version).toBe(saved.version + 1);
+  });
+
   it("refuses to set stock that changed since it was read", () => {
     const { store } = setup();
     const { onHand } = store.getStock("prod-1004");

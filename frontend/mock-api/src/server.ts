@@ -223,6 +223,7 @@ export const createMockApi = (options: MockApiOptions) => {
       case "Product":
         return { product: store.getProductBySlug(String(variables.slug ?? "")) };
       case "ProductsByIds":
+      case "ProductForEdit":
         return { productsByIds: store.productsByIds((variables.ids as string[] | undefined) ?? []) };
       case "Categories":
         return { categories: store.listCategories() };
@@ -231,7 +232,7 @@ export const createMockApi = (options: MockApiOptions) => {
         return { createProduct: store.createProduct(parseProductInput(variables.input)) };
       case "UpdateProduct":
         requireRole(claims, "admin");
-        return { updateProduct: store.updateProduct(String(variables.id ?? ""), parseProductInput(variables.input)) };
+        return { updateProduct: store.updateProduct(String(variables.id ?? ""), parseProductInput(variables.input), variables.expectedVersion) };
       default:
         throw badRequest(`Unknown operation ${String(body.operationName)}`);
     }

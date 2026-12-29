@@ -58,7 +58,8 @@ public class CatalogController {
 
     @MutationMapping
     @PreAuthorize("hasRole('admin')")
-    public ProductView updateProduct(@Argument String id, @Argument @Valid ProductInput input) {
-        return catalog.updateProduct(id, input);
+    public ProductView updateProduct(@Argument String id, @Argument @Valid ProductInput input,
+            @Argument Integer expectedVersion) {
+        return catalog.updateProduct(id, input, expectedVersion);
     }
 }

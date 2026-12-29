@@ -92,11 +92,11 @@ describe("catalog client", () => {
     expect(bySlug.sent()).toMatchObject({ operationName: "Product", variables: { slug: "mug" } });
 
     const byId = setup({ data: { productsByIds: [{ id: "p1" }] } });
-    expect(await byId.client.productById("p1")).toEqual({ id: "p1" });
-    expect(byId.sent()).toMatchObject({ operationName: "ProductsByIds", variables: { ids: ["p1"] } });
+    expect(await byId.client.productForEdit("p1")).toEqual({ id: "p1" });
+    expect(byId.sent()).toMatchObject({ operationName: "ProductForEdit", variables: { ids: ["p1"] } });
 
     const missing = setup({ data: { productsByIds: [] } });
-    expect(await missing.client.productById("nope")).toBeNull();
+    expect(await missing.client.productForEdit("nope")).toBeNull();
 
     const categories = setup({ data: { categories: [{ id: "c1", slug: "kitchen", name: "Kitchen" }] } });
     expect(await categories.client.categories()).toHaveLength(1);
@@ -115,8 +115,8 @@ describe("catalog client", () => {
     expect(created.sent()).toMatchObject({ operationName: "CreateProduct", variables: { input } });
 
     const updated = setup({ data: { updateProduct: { id: "p1" } } });
-    expect(await updated.client.updateProduct("p1", input)).toEqual({ id: "p1" });
-    expect(updated.sent()).toMatchObject({ operationName: "UpdateProduct", variables: { id: "p1", input } });
+    expect(await updated.client.updateProduct("p1", input, 4)).toEqual({ id: "p1" });
+    expect(updated.sent()).toMatchObject({ operationName: "UpdateProduct", variables: { id: "p1", input, expectedVersion: 4 } });
   });
 
   it("turns a GraphQL error into the app's error, with the status the catalog gave", async () => {
@@ -133,10 +133,16 @@ describe("catalog client", () => {
     expect((noData as TestError).problem).toEqual({ title: "Catalog error", status: 502, detail: undefined });
   });
 
+  it("asks for the version only in admin operations, so the storefront works with an older catalog", () => {
+    const withVersion = Object.entries(CATALOG_OPERATIONS).filter(([, query]) => /\bversion\b/.test(query)).map(([name]) => name);
+    expect(withVersion).toEqual(["ProductForEdit", "CreateProduct", "UpdateProduct"]);
+  });
+
   it.each([
     ["Products", "query"],
     ["Product", "query"],
     ["ProductsByIds", "query"],
+    ["ProductForEdit", "query"],
     ["CreateProduct", "mutation"],
     ["UpdateProduct", "mutation"],
   ] as const)("%s is a named %s selecting the shared product fields", (name, kind) => {

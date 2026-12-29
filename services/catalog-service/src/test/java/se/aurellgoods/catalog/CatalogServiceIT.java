@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -76,7 +77,7 @@ class CatalogServiceIT {
             id slug sku name description stockAvailable
             price { amount currency } compareAtPrice { amount currency }
             images { url alt credit { creator license licenseUrl sourceUrl } }
-            attributes { name value } categories { id slug name }
+            attributes { name value } categories { id slug name } version
             """;
 
     @Autowired
@@ -356,6 +357,51 @@ class CatalogServiceIT {
     }
 
     @Test
+    void anEditOfAnOlderVersionIsRefused() {
+        JsonNode opened = data("admin", CREATE, Map.of("input", input("version-mug", "VERSION-1"))).get("createProduct");
+        String id = opened.get("id").asString();
+        int version = opened.get("version").asInt();
+        Map<String, Object> newPrice = new java.util.HashMap<>(input("version-mug", "VERSION-1"));
+        newPrice.put("priceAmount", 29900);
+
+        send(id, UUID.randomUUID(), "{\"productId\":\"" + id + "\",\"available\":7}", Instant.now());
+        awaitStock("version-mug", 7);
+        JsonNode first = data("admin", UPDATE, Map.of("id", id, "input", newPrice, "expectedVersion", version))
+                .get("updateProduct");
+        assertThat(first.get("version").asInt()).as("a stock change is not an edit, a save is").isGreaterThan(version);
+
+        JsonNode error = firstError(post("admin", UPDATE,
+                Map.of("id", id, "input", input("version-mug", "VERSION-1"), "expectedVersion", version)));
+        assertThat(classification(error)).isEqualTo("BAD_REQUEST");
+        assertThat(error.get("message").asString()).contains("someone else changed this product");
+        JsonNode stored = data("customer", "query Product($slug: String!) { product(slug: $slug) { price { amount } stockAvailable version } }",
+                Map.of("slug", "version-mug")).get("product");
+        assertThat(stored.get("price").get("amount").asInt()).isEqualTo(29900);
+        assertThat(stored.get("stockAvailable").asInt()).isEqualTo(7);
+        assertThat(stored.get("version").asInt()).as("the answer to a save has the stored version")
+                .isEqualTo(first.get("version").asInt());
+
+        assertThat(data("admin", UPDATE, Map.of("id", id, "input", newPrice, "expectedVersion", stored.get("version").asInt()))
+                .get("updateProduct").get("version").asInt()).isGreaterThan(stored.get("version").asInt());
+    }
+
+    @Test
+    void ofSimultaneousEditsOnlyOneIsSavedAndTheOthersAreTold() {
+        JsonNode opened = data("admin", CREATE, Map.of("input", input("race-mug", "RACE-1"))).get("createProduct");
+        Map<String, Object> variables = Map.of("id", opened.get("id").asString(), "input", input("race-mug", "RACE-1"),
+                "expectedVersion", opened.get("version").asInt());
+
+        List<CompletableFuture<ResponseEntity<String>>> saves = IntStream.range(0, 6)
+                .mapToObj(i -> CompletableFuture.supplyAsync(() -> post("admin", UPDATE, variables))).toList();
+
+        List<JsonNode> answers = saves.stream().map(save -> json.readTree(save.join().getBody())).toList();
+        assertThat(answers).filteredOn(answer -> answer.path("errors").isMissingNode()).hasSize(1);
+        assertThat(answers).filteredOn(answer -> !answer.path("errors").isMissingNode()).hasSize(5)
+                .allSatisfy(answer -> assertThat(answer.get("errors").get(0).get("message").asString())
+                        .contains("someone else changed this product"));
+    }
+
+    @Test
     void updateKeepsSaleDiscountAndStock() {
         Map<String, Object> input = new java.util.HashMap<>(input("enamel-mug", "KIT-MUG-ENAMEL"));
         input.put("categorySlugs", List.of("kitchen"));
@@ -435,7 +481,8 @@ class CatalogServiceIT {
 
     private static final String CREATE = "mutation Create($input: ProductInput!) { createProduct(input: $input) { "
             + PRODUCT_FIELDS + " } }";
-    private static final String UPDATE = "mutation Update($id: ID!, $input: ProductInput!) { updateProduct(id: $id, input: $input) { "
+    private static final String UPDATE = "mutation Update($id: ID!, $input: ProductInput!, $expectedVersion: Int) { "
+            + "updateProduct(id: $id, input: $input, expectedVersion: $expectedVersion) { "
             + PRODUCT_FIELDS + " } }";
 
     private static Map<String, Object> input(String slug, String sku) {

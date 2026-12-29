@@ -40,7 +40,7 @@ export const createApi = (config: AppConfig, http: Http) => {
     },
     catalog: {
       products: () => catalog.products(),
-      product: catalog.productById,
+      product: catalog.productForEdit,
       categories: catalog.categories,
       create: catalog.createProduct,
       update: catalog.updateProduct,

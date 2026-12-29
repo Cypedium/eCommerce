@@ -14,7 +14,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 | `productsByIds(ids)` | any valid token | Requested order, unknown IDs skipped, at most 200 IDs. |
 | `categories` | any valid token | Ordered by name. |
 | `createProduct(input)` | `admin` | New ID `prod-<n>`. Starts with stock 0 and no sale. |
-| `updateProduct(id, input)` | `admin` | Replaces the editable fields. Keeps the sale discount and stock. |
+| `updateProduct(id, input, expectedVersion)` | `admin` | Replaces the editable fields. Keeps the sale discount and stock. `expectedVersion` is optional: the product's `version` when the admin opened it. If someone else has saved since, nothing is saved. |
 
 - **Pricing:**
   - `ProductInput.priceAmount` is the list price.
@@ -24,7 +24,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 - **Validation:** slug and SKU formats, price ≥ 0, `SEK` only, 1–10 existing categories, and http(s) URLs only. URLs end up in `src` and `href` attributes in the storefront.
 - **Query limit:** a request may cost at most 150: 20 per top-level field and 1 per field below it. That is about three full product reads. More is refused before anything runs, so one request cannot take all database connections. Introspection costs 20.
 - **Errors:** GraphQL errors with `extensions.classification`:
-  - `BAD_REQUEST` (invalid input, duplicates, an invalid cursor or `first` outside 1–200), with `extensions.violations: [{field, message}]` for input fields and no echoed values
+  - `BAD_REQUEST` (invalid input, duplicates, a product edited by someone else since `expectedVersion`, an invalid cursor or `first` outside 1–200), with `extensions.violations: [{field, message}]` for input fields and no echoed values
   - `NOT_FOUND`
   - `FORBIDDEN` (wrong role)
   - `ExecutionAborted` (over the query limit)

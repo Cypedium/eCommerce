@@ -18,7 +18,11 @@ type Query {
 
 type Mutation {
   createProduct(input: ProductInput!): Product!
-  updateProduct(id: ID!, input: ProductInput!): Product!
+  """
+  Replaces the editable fields. Pass the `version` the admin's form was loaded with as `expectedVersion`: if the product
+  was edited since, nothing is saved and the answer is an error. Without it the last save wins.
+  """
+  updateProduct(id: ID!, input: ProductInput!, expectedVersion: Int): Product!
 }
 
 type Product {
@@ -36,6 +40,8 @@ type Product {
   categories: [Category!]!
   "Units available to sell. Kept in sync from the inventory.stock-changed topic."
   stockAvailable: Int!
+  "Increases with every admin edit, not with stock changes. For updateProduct's expectedVersion."
+  version: Int!
 }
 
 "One page of products (Relay cursor connection)."

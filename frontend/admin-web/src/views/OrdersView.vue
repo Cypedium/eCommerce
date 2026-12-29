@@ -3,6 +3,7 @@ import { formatDateTime, formatMoney, ORDER_STATUS_INFO, ORDER_STATUSES, type Or
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import StatusBadge from "../components/StatusBadge.vue";
+import StuckOrders from "../components/StuckOrders.vue";
 import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
@@ -57,6 +58,7 @@ const orders = computed(() => (status.value ? allInRange.value.filter((order) =>
 <template>
   <section>
     <h1>Orders</h1>
+    <StuckOrders />
 
     <ul class="status-cards" aria-label="Orders by status">
       <li v-for="value in ORDER_STATUSES" :key="value">

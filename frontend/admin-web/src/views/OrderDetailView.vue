@@ -14,6 +14,7 @@ import StatusBadge from "../components/StatusBadge.vue";
 import { usePolling } from "../composables/usePolling";
 import { useApi } from "../services/api";
 import { errorMessage } from "../services/http";
+import { createStuckOrderCheck, STUCK_REASON_INFO, type StuckOrder, waitingTime } from "../utils/stuck-orders";
 
 const REFRESH_MS = 5_000;
 
@@ -21,11 +22,18 @@ const api = useApi();
 const orderId = String(useRoute().params.id);
 const order = ref<Order | null>(null);
 const error = ref("");
+const checkStuck = createStuckOrderCheck(api.pickJobs.list);
+const stuck = ref<StuckOrder | null>(null);
+const stuckError = ref("");
 
 const load = async () => {
   try {
-    order.value = await api.orders.get(orderId);
+    const current = await api.orders.get(orderId);
+    order.value = current;
     error.value = "";
+    const result = await checkStuck([current]);
+    stuck.value = result.stuck[0] ?? null;
+    stuckError.value = result.queueFailure === undefined ? "" : errorMessage(result.queueFailure);
   } catch (failure) {
     error.value = errorMessage(failure);
   }
@@ -63,6 +71,12 @@ const failedStep = computed(() => {
         <p v-if="failedStep.detail">{{ failedStep.detail }}</p>
         <p class="hint">Retry and refund from this page come in phase 2 (ADM-2).</p>
       </div>
+
+      <div v-if="stuck" class="alert alert-danger" role="alert">
+        <p><strong>{{ STUCK_REASON_INFO[stuck.reason].label }} for {{ waitingTime(stuck.order) }}</strong></p>
+        <p>{{ STUCK_REASON_INFO[stuck.reason].advice }}</p>
+      </div>
+      <p v-if="stuckError" class="alert alert-danger" role="alert">The check for stuck orders failed: {{ stuckError }}</p>
 
       <div class="grid-2">
         <div class="panel">

@@ -393,6 +393,15 @@ textarea[aria-invalid="true"] {
   color: var(--danger-text);
 }
 
+.stuck-list {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.stuck-list a {
+  color: inherit;
+}
+
 .status-badge {
   display: inline-block;
   padding: 0.15rem 0.65rem;

@@ -16,12 +16,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 import se.aurellgoods.fulfillment.clients.CatalogClient;
 import se.aurellgoods.fulfillment.clients.OrderClient;
-import se.aurellgoods.fulfillment.messaging.PermanentFailure;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
-import se.aurellgoods.fulfillment.messaging.WorkRunner;
 import se.aurellgoods.fulfillment.pick.PickJobLine;
 import se.aurellgoods.fulfillment.pick.PickJobService;
 import se.aurellgoods.fulfillment.pick.ShippingAddress;
+import se.aurellgoods.platform.work.PermanentFailure;
+import se.aurellgoods.platform.work.WorkRunner;
 
 /**
  * Consumes fulfillment.pick: reads the paid order from order-service and its SKUs from catalog-service, then opens the

@@ -13,7 +13,7 @@
 
   <artifactId>platform-starter</artifactId>
   <name>Aurell Goods :: Platform starter</name>
-  <description>Shared Spring Boot auto-configuration: JWT resource server, RFC 7807 errors, health probes, transactional outbox, idempotent consumers.</description>
+  <description>Shared Spring Boot auto-configuration: JWT resource server, RFC 7807 errors, health probes, transactional outbox, idempotent consumers, RabbitMQ work queues.</description>
 
   <dependencies>
     <dependency>
@@ -57,6 +57,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-kafka</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!-- Optional: services that include it get WorkPublisher, WorkRunner and the retry and dead-letter queues. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-rabbitmq</artifactId>
       <optional>true</optional>
     </dependency>
     <!-- Optional: services that include it get ServiceToken and ServiceRestClients for calls to other services. -->

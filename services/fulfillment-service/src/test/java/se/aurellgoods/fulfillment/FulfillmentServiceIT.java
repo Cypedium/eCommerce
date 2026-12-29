@@ -26,8 +26,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 import se.aurellgoods.fulfillment.shipment.ShipmentService;
+import se.aurellgoods.platform.work.WorkPublisher;
 
 /**
  * fulfillment-service without the carrier simulator: payment.captured to pick job (with order-service and catalog
@@ -38,7 +38,7 @@ import se.aurellgoods.fulfillment.shipment.ShipmentService;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "management.server.port=0",
         "fulfillment.carrier-simulator=false",
-        "fulfillment.retry-delays=200ms,400ms",
+        "platform.work.retry-delays=200ms,400ms",
         "platform.outbox.poll-interval=100ms"
 })
 class FulfillmentServiceIT extends FulfillmentITSupport {

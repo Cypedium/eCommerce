@@ -22,6 +22,18 @@ class PlatformDefaultsTest {
         assertThat(environment.getProperty("spring.threads.virtual.enabled", Boolean.class)).isTrue();
     }
 
+    /** Without all three, WorkPublisher would not notice that no queue received a message. */
+    @Test
+    void makesRabbitReportWorkThatWasNotQueued() {
+        StandardEnvironment environment = new StandardEnvironment();
+
+        defaults.postProcessEnvironment(environment, new SpringApplication());
+
+        assertThat(environment.getProperty("spring.rabbitmq.publisher-confirm-type")).isEqualTo("correlated");
+        assertThat(environment.getProperty("spring.rabbitmq.publisher-returns", Boolean.class)).isTrue();
+        assertThat(environment.getProperty("spring.rabbitmq.template.mandatory", Boolean.class)).isTrue();
+    }
+
     @Test
     void aServiceSettingWins() {
         StandardEnvironment environment = new StandardEnvironment();

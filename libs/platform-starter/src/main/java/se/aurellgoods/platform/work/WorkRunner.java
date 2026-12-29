@@ -1,4 +1,4 @@
-package se.aurellgoods.fulfillment.messaging;
+package se.aurellgoods.platform.work;
 
 import java.time.Duration;
 import java.util.List;
@@ -9,9 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
-import org.springframework.stereotype.Component;
 
-import se.aurellgoods.fulfillment.FulfillmentProperties;
 
 /**
  * Runs a RabbitMQ work item with the platform's retry rule (CLAUDE.md §6). On failure the item is copied to its next
@@ -19,12 +17,11 @@ import se.aurellgoods.fulfillment.FulfillmentProperties;
  * and only then acknowledged. Copies keep the original body and properties; only the exception's class is recorded.
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class WorkRunner {
 
     private final WorkPublisher publisher;
-    private final FulfillmentProperties properties;
+    private final WorkProperties properties;
 
     public void run(Message message, Consumer<Message> work) {
         String queue = message.getMessageProperties().getConsumerQueue();
@@ -40,10 +37,10 @@ public class WorkRunner {
                 log.info("{} message {} failed on attempt {} ({}); retrying in {}", queue, messageId(message), attempt,
                         e.getClass().getSimpleName(), delays.get(attempt - 1));
                 Message copy = MessageBuilder.fromClonedMessage(message)
-                        .setHeader(WorkQueues.ATTEMPT_HEADER, attempt + 1)
+                        .setHeader(WorkTopology.ATTEMPT_HEADER, attempt + 1)
                         .setExpiration(Long.toString(delays.get(attempt - 1).toMillis()))
                         .build();
-                publisher.confirmed(WorkQueues.RETRY_EXCHANGE, WorkQueues.retryQueue(queue, attempt), copy);
+                publisher.confirmed(WorkTopology.RETRY_EXCHANGE, WorkTopology.retryQueue(queue, attempt), copy);
             } else {
                 log.error("{} message {} failed {} times ({}); moved to the dead-letter queue", queue,
                         messageId(message), attempt, e.getClass().getSimpleName());
@@ -55,14 +52,14 @@ public class WorkRunner {
     /** Without the attempt count: an item that an operator moves back gets all its attempts again. */
     private void deadLetter(String queue, Message message, RuntimeException cause) {
         Message copy = MessageBuilder.fromClonedMessage(message)
-                .removeHeader(WorkQueues.ATTEMPT_HEADER)
-                .setHeader(WorkQueues.FAILURE_HEADER, cause.getClass().getSimpleName())
+                .removeHeader(WorkTopology.ATTEMPT_HEADER)
+                .setHeader(WorkTopology.FAILURE_HEADER, cause.getClass().getSimpleName())
                 .build();
-        publisher.confirmed(WorkQueues.DEAD_LETTER_EXCHANGE, WorkQueues.deadLetterQueue(queue), copy);
+        publisher.confirmed(WorkTopology.DEAD_LETTER_EXCHANGE, WorkTopology.deadLetterQueue(queue), copy);
     }
 
     private static int attempt(Message message) {
-        Object header = message.getMessageProperties().getHeaders().get(WorkQueues.ATTEMPT_HEADER);
+        Object header = message.getMessageProperties().getHeaders().get(WorkTopology.ATTEMPT_HEADER);
         return header instanceof Number number ? number.intValue() : 1;
     }
 

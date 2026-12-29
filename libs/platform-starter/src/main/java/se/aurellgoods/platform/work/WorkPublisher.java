@@ -1,4 +1,4 @@
-package se.aurellgoods.fulfillment.messaging;
+package se.aurellgoods.platform.work;
 
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
@@ -15,7 +15,6 @@ import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,9 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Sends work items and waits for the broker's confirm, so a caller only acknowledges its own input (a Kafka record, a
  * RabbitMQ message) once the item is safely queued. If the queue or exchange is gone (deleted by hand, for example),
  * this service's topology is declared again and the item sent once more. Throws if it still is not queued.
+ *
+ * <p>Needs correlated confirms, returns and mandatory sending, which {@code PlatformDefaults} turns on.
  */
 @Slf4j
-@Component
 @RequiredArgsConstructor
 public class WorkPublisher {
 

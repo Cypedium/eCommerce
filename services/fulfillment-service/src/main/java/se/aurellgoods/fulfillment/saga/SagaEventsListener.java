@@ -12,10 +12,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
 import se.aurellgoods.platform.messaging.EventHeaders;
 import se.aurellgoods.platform.messaging.IdempotentConsumer;
+import se.aurellgoods.platform.work.WorkPublisher;
 
 /**
  * Turns saga facts into RabbitMQ work (CLAUDE.md §6): payment.captured enqueues the pick job, fulfillment.packed the

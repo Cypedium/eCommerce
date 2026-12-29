@@ -30,7 +30,7 @@ Several things are not settled by CLAUDE.md or the PRD:
    - After the third attempt, or at once for a malformed or impossible item, it is copied via `work.dead-letter` to `<queue>.dlq` with the exception class in `x-failure`.
    - The work queues themselves carry no arguments, so producer and consumer declare them identically. Changing a delay never conflicts with a declared queue.
    - Spring AMQP's in-memory retry was rejected: it blocks the consumer during the backoff and leaves no trace in the broker.
-   - The helpers live in fulfillment-service for now and move to platform-starter when notification-service needs them.
+   - The helpers are in platform-starter (`se.aurellgoods.platform.work`), so notification-service can use them too (moved from fulfillment-service 2026-12-29). The starter also sets the RabbitMQ publisher settings they depend on, so that a service cannot forget them and lose work silently.
 4. **The label reply comes back on RabbitMQ.**
    - `label.request` carries the address and `reply-to: label.result`. The consumer answers there with carrier, tracking number and optional links. fulfillment-service stores them and publishes `fulfillment.shipped`.
    - A label that cannot be booked stays in `label.request.dlq` for an operator.

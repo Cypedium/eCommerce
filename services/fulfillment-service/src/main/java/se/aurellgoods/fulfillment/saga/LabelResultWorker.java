@@ -10,10 +10,10 @@ import org.springframework.stereotype.Component;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import se.aurellgoods.fulfillment.messaging.PermanentFailure;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
-import se.aurellgoods.fulfillment.messaging.WorkRunner;
 import se.aurellgoods.fulfillment.shipment.ShipmentService;
+import se.aurellgoods.platform.work.PermanentFailure;
+import se.aurellgoods.platform.work.WorkRunner;
 
 /** Consumes label.result: stores the tracking number and publishes fulfillment.shipped, once per order. */
 @Component

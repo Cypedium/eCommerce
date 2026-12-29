@@ -12,12 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
 import se.aurellgoods.fulfillment.pick.PickJob;
 import se.aurellgoods.fulfillment.pick.PickJobRepository;
 import se.aurellgoods.fulfillment.pick.PickJobStatus;
 import se.aurellgoods.fulfillment.pick.ShippingAddress;
+import se.aurellgoods.platform.work.WorkPublisher;
 
 /** Builds label.request (libs/contracts/amqp/label.request.v1.schema.json) from a packed job. Personal data: not logged. */
 @Slf4j

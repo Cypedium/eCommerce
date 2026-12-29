@@ -27,12 +27,6 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:shop}
     password: ${RABBITMQ_PASSWORD:}
-    # WorkPublisher waits for the broker's confirm. RabbitMQ also confirms a message that no queue received, so those
-    # are returned (mandatory) and count as not sent.
-    publisher-confirm-type: correlated
-    publisher-returns: true
-    template:
-      mandatory: true
     listener:
       simple:
         prefetch: 10
@@ -66,11 +60,12 @@ platform:
     issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
   service-client:
     read-timeout: 5s  # order-service and catalog-service; nobody is waiting on a pick job
+  work:
+    retry-delays: ${WORK_RETRY_DELAYS:10s,1m}  # CLAUDE.md §6: three attempts over ~70 s, then the dead-letter queue
 
 fulfillment:
   order-service-url: ${ORDER_SERVICE_URL:http://localhost:8103}
   catalog-graphql-url: ${CATALOG_GRAPHQL_URL:http://localhost:8101/graphql}
-  retry-delays: ${WORK_RETRY_DELAYS:10s,1m}  # CLAUDE.md §6: three attempts over ~70 s, then the dead-letter queue
   carrier-simulator: false
   topics:
     payment-captured: payment.captured

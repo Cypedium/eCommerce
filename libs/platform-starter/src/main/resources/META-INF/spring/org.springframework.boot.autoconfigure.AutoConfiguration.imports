@@ -3,4 +3,5 @@ se.aurellgoods.platform.web.PlatformWebAutoConfiguration
 se.aurellgoods.platform.messaging.PlatformPersistenceAutoConfiguration
 se.aurellgoods.platform.messaging.PlatformOutboxAutoConfiguration
 se.aurellgoods.platform.messaging.PlatformKafkaAutoConfiguration
+se.aurellgoods.platform.work.PlatformWorkAutoConfiguration
 se.aurellgoods.platform.clients.PlatformServiceClientAutoConfiguration

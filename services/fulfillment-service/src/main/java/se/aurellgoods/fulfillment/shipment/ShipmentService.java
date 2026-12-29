@@ -10,11 +10,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import se.aurellgoods.fulfillment.messaging.PermanentFailure;
 import se.aurellgoods.fulfillment.pick.FulfillmentEvents;
 import se.aurellgoods.fulfillment.pick.PickJob;
 import se.aurellgoods.fulfillment.pick.PickJobRepository;
 import se.aurellgoods.fulfillment.pick.PickJobStatus;
+import se.aurellgoods.platform.work.PermanentFailure;
 
 /** Stores the carrier's label and publishes fulfillment.shipped in the same transaction (outbox). */
 @Slf4j

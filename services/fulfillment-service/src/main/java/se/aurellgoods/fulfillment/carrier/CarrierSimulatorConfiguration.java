@@ -7,11 +7,10 @@ import org.springframework.context.annotation.Configuration;
 
 import tools.jackson.databind.json.JsonMapper;
 
-import se.aurellgoods.fulfillment.FulfillmentProperties;
-import se.aurellgoods.fulfillment.messaging.RabbitTopology;
-import se.aurellgoods.fulfillment.messaging.WorkPublisher;
 import se.aurellgoods.fulfillment.messaging.WorkQueues;
-import se.aurellgoods.fulfillment.messaging.WorkRunner;
+import se.aurellgoods.platform.work.WorkPublisher;
+import se.aurellgoods.platform.work.WorkRunner;
+import se.aurellgoods.platform.work.WorkTopology;
 
 /** The carrier simulator and the retry queues of label.request, which it consumes. Local profile only. */
 @Configuration(proxyBeanMethods = false)
@@ -19,8 +18,8 @@ import se.aurellgoods.fulfillment.messaging.WorkRunner;
 class CarrierSimulatorConfiguration {
 
     @Bean
-    Declarables labelRequestRetries(FulfillmentProperties properties) {
-        return new Declarables(RabbitTopology.consumedQueue(WorkQueues.LABEL_REQUEST, properties.retryDelays().size()));
+    Declarables labelRequestRetries(WorkTopology topology) {
+        return new Declarables(topology.consumedQueue(WorkQueues.LABEL_REQUEST));
     }
 
     @Bean

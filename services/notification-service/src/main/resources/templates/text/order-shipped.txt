@@ -1,0 +1,13 @@
+Your order is on its way
+
+Order [(${number})] has shipped[# th:if="${carrier}"] with [(${carrier})][/].
+Tracking number: [(${trackingNumber})]
+[# th:if="${trackingUrl}"]Track your parcel: [(${trackingUrl})]
+[/]
+[# th:each="line : ${lines}"][(${line.quantity})] × [(${line.name})]: [(${line.price})]
+[/]Total: [(${total})]
+
+Delivery address:
+[# th:each="part : ${address}"][(${part})]
+[/]
+See your order: [(${orderUrl})]

@@ -12,6 +12,7 @@ flowchart LR
     payment["payment-service"]
     fulfillment["fulfillment-service"]
     catalog["catalog-service"]
+    notification["notification-service"]
 
     %% Topics
     tOrderPlaced(["order.placed<br/><i>OrderPlaced</i>"])
@@ -45,15 +46,17 @@ flowchart LR
     tPaymentCaptured -->|PAYMENT_CAPTURED| order
     tPaymentCaptured -->|commit reservation| inventory
     tPaymentCaptured -->|enqueue pick job| fulfillment
+    tPaymentCaptured -->|enqueue confirmation email| notification
     tPaymentFailed -->|PAYMENT_FAILED| order
     tPaymentFailed -->|release stock| inventory
     tPacked -->|PACKED| order
     tPacked -->|request label| fulfillment
     tShipped -->|SHIPPED + tracking| order
+    tShipped -->|enqueue shipped email| notification
 
     classDef service fill:#e8f0fe,stroke:#3b6fd8,color:#0b2a66
     classDef topic fill:#fff4e0,stroke:#d98a00,color:#5a3a00
-    class order,inventory,payment,fulfillment,catalog service
+    class order,inventory,payment,fulfillment,catalog,notification service
     class tOrderPlaced,tStockChanged,tStockReserved,tReservationFailed,tPaymentAuthorized,tPaymentCaptured,tPaymentFailed,tPacked,tShipped topic
 ```
 
@@ -66,10 +69,10 @@ flowchart LR
 | `inventory.stock-reserved` | `StockReserved` | `orderId` | inventory-service | payment-service: captures the payment |
 | `inventory.reservation-failed` | `ReservationFailed` | `orderId` | inventory-service | order-service: order → `CANCELLED` |
 | `payment.authorized` | `PaymentAuthorized` | `orderId` | payment-service | order-service: the order no longer times out<br>inventory-service: the reservation no longer expires |
-| `payment.captured` | `PaymentCaptured` | `orderId` | payment-service | order-service: order → `PAYMENT_CAPTURED`<br>inventory-service: commits the reservation<br>fulfillment-service: sends a pick job to RabbitMQ `fulfillment.pick` |
+| `payment.captured` | `PaymentCaptured` | `orderId` | payment-service | order-service: order → `PAYMENT_CAPTURED`<br>inventory-service: commits the reservation<br>fulfillment-service: sends a pick job to RabbitMQ `fulfillment.pick`<br>notification-service: queues the confirmation email on RabbitMQ `notify.email` |
 | `payment.failed` | `PaymentFailed` | `orderId` | payment-service | order-service: order → `PAYMENT_FAILED`<br>inventory-service: releases the stock |
 | `fulfillment.packed` | `OrderPacked` | `orderId` | fulfillment-service | order-service: order → `PACKED`<br>fulfillment-service: requests a shipping label |
-| `fulfillment.shipped` | `OrderShipped` | `orderId` | fulfillment-service | order-service: order → `SHIPPED` with tracking number |
+| `fulfillment.shipped` | `OrderShipped` | `orderId` | fulfillment-service | order-service: order → `SHIPPED` with tracking number<br>notification-service: queues the shipped email on RabbitMQ `notify.email` |
 
 ## Notes
 

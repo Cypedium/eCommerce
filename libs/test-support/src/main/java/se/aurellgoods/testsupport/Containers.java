@@ -37,11 +37,15 @@ public final class Containers {
     public static final String RABBITMQ_IMAGE = "rabbitmq:4.4-management";
     public static final String REDIS_IMAGE = "redis:8";
     public static final int REDIS_PORT = 6379;
+    public static final String MAILPIT_IMAGE = "axllent/mailpit:v1.35.1";
+    public static final int MAILPIT_SMTP_PORT = 1025;
+    public static final int MAILPIT_API_PORT = 8025;
 
     private static PostgreSQLContainer postgres;
     private static KafkaContainer kafka;
     private static RabbitMQContainer rabbit;
     private static GenericContainer<?> redis;
+    private static GenericContainer<?> mailpit;
 
     private Containers() {
     }
@@ -73,6 +77,16 @@ public final class Containers {
             redis.addExposedPort(REDIS_PORT);
         }
         return redis;
+    }
+
+    /** An SMTP server that keeps every email for its API to show. Its chaos API can make it refuse emails. */
+    public static synchronized GenericContainer<?> mailpit() {
+        if (mailpit == null) {
+            mailpit = new GenericContainer<>(MAILPIT_IMAGE);
+            mailpit.addExposedPorts(MAILPIT_SMTP_PORT, MAILPIT_API_PORT);
+            mailpit.addEnv("MP_ENABLE_CHAOS", "true");
+        }
+        return mailpit;
     }
 
     /** Starts the containers in parallel and waits for all of them. Containers already running are left as they are. */

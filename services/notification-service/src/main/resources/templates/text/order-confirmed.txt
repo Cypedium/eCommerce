@@ -1,0 +1,11 @@
+Thank you for your order
+
+Your payment has gone through and order [(${number})] is confirmed. We will email you again when it ships.
+
+[# th:each="line : ${lines}"][(${line.quantity})] × [(${line.name})]: [(${line.price})]
+[/]Total: [(${total})]
+
+Delivery address:
+[# th:each="part : ${address}"][(${part})]
+[/]
+See your order: [(${orderUrl})]

@@ -20,7 +20,7 @@ Rules (CLAUDE.md §5):
 | `inventory.stock-reserved` | [v1](inventory.stock-reserved.v1.schema.json) | inventory-service | payment-service |
 | `inventory.reservation-failed` | [v1](inventory.reservation-failed.v1.schema.json) | inventory-service | order-service |
 | `payment.authorized` | [v1](payment.authorized.v1.schema.json) | payment-service | order-service, inventory-service |
-| `payment.captured` | [v1](payment.captured.v1.schema.json) | payment-service | inventory-service, order-service, fulfillment-service |
+| `payment.captured` | [v1](payment.captured.v1.schema.json) | payment-service | inventory-service, order-service, fulfillment-service, notification-service |
 | `payment.failed` | [v1](payment.failed.v1.schema.json) | payment-service | inventory-service, order-service |
 | `fulfillment.packed` | [v1](fulfillment.packed.v1.schema.json) | fulfillment-service | order-service, fulfillment-service (label request) |
 | `fulfillment.shipped` | [v1](fulfillment.shipped.v1.schema.json) | fulfillment-service | order-service, notification-service |

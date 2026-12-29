@@ -1,5 +1,5 @@
 # Local infrastructure for the MVP (CLAUDE.md §9): Kafka (KRaft), RabbitMQ, Postgres, Redis, Keycloak,
-# and an nginx gateway that stands in for APIM.
+# Mailpit, and an nginx gateway that stands in for APIM.
 # Start: docker compose up -d   ·   Stop: docker compose down   ·   Reset all data: docker compose down -v
 # Secrets come from .env (see .env.example). Every port is bound to loopback only: 127.0.0.1 and [::1]. Both are
 # needed because on Windows "localhost" tries ::1 first, and a port on 127.0.0.1 alone made each new connection
@@ -96,6 +96,16 @@ services:
       timeout: 10s
       retries: 20
 
+  mailpit:
+    # Catches every email notification-service sends and shows it at http://localhost:8025. Nothing leaves this machine.
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "[::1]:1025:1025"
+      - "127.0.0.1:8025:8025" # inbox
+      - "[::1]:8025:8025"
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8
     restart: unless-stopped
@@ -113,9 +123,12 @@ services:
       KC_STOREFRONT_CLIENT_SECRET: ${KC_STOREFRONT_CLIENT_SECRET:?set KC_STOREFRONT_CLIENT_SECRET in .env}
       KC_ORDER_SERVICE_CLIENT_SECRET: ${KC_ORDER_SERVICE_CLIENT_SECRET:?set KC_ORDER_SERVICE_CLIENT_SECRET in .env}
       KC_FULFILLMENT_SERVICE_CLIENT_SECRET: ${KC_FULFILLMENT_SERVICE_CLIENT_SECRET:?set KC_FULFILLMENT_SERVICE_CLIENT_SECRET in .env}
+      KC_NOTIFICATION_SERVICE_CLIENT_SECRET: ${KC_NOTIFICATION_SERVICE_CLIENT_SECRET:?set KC_NOTIFICATION_SERVICE_CLIENT_SECRET in .env}
       KC_TEST_USER_PASSWORD: ${KC_TEST_USER_PASSWORD:?set KC_TEST_USER_PASSWORD in .env}
     ports: ["127.0.0.1:8080:8080", "[::1]:8080:8080"]
-    volumes: [./local/keycloak/shop-realm.json:/opt/keycloak/data/import/shop-realm.json:ro]
+    volumes:
+      - ./local/keycloak/shop-realm.json:/opt/keycloak/data/import/shop-realm.json:ro
+      - ./local/keycloak/add-notification-client.sh:/scripts/add-notification-client.sh:ro
     depends_on:
       postgres: { condition: service_healthy }
     healthcheck:

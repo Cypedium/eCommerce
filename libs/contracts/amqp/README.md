@@ -5,7 +5,7 @@ Commands and work items on RabbitMQ, as JSON Schema: one file per queue and majo
 Every message has:
 
 - **Body:** JSON (`content-type: application/json`), persistent delivery.
-- **message-id:** the `orderId`. Consumers use it to do the work at most once per order.
+- **message-id:** the `orderId`. Consumers use it to do the work at most once per order (`notify.email`: once per order and email type).
 - **x-attempt:** set by the consumer's retry step; absent on the first delivery and on dead letters, so an item that is moved back gets all its attempts again.
 
 | Queue | Schema | Producer | Consumer | Reply to |
@@ -13,6 +13,7 @@ Every message has:
 | `fulfillment.pick` | [v1](fulfillment.pick.v1.schema.json) | fulfillment-service | fulfillment-service | — |
 | `label.request` | [v1](label.request.v1.schema.json) | fulfillment-service | integration-service (locally the carrier simulator) | `label.result` |
 | `label.result` | [v1](label.result.v1.schema.json) | integration-service (locally the carrier simulator) | fulfillment-service | — |
+| `notify.email` | [v1](notify.email.v1.schema.json) | notification-service | notification-service | — |
 
 ## Topology
 

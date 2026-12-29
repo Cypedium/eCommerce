@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aurellgoods.se/contracts/amqp/notify.email.v1.schema.json",
+  "title": "notify.email (v1)",
+  "description": "Command: send the shopper one email about an order. Producer and consumer: notification-service. message-id = orderId. Sent at most once per orderId and type. Carries no personal data: the consumer reads the address from order-service.",
+  "type": "object",
+  "required": [
+    "orderId",
+    "type"
+  ],
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "ORDER_CONFIRMED",
+        "ORDER_SHIPPED"
+      ],
+      "description": "ORDER_CONFIRMED: the payment was captured. ORDER_SHIPPED: the carrier has the parcel."
+    },
+    "carrier": {
+      "type": "string",
+      "maxLength": 40,
+      "description": "ORDER_SHIPPED only."
+    },
+    "trackingNumber": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Required for ORDER_SHIPPED."
+    },
+    "trackingUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "ORDER_SHIPPED only. Left out of the email unless it is https."
+    }
+  },
+  "if": {
+    "properties": {
+      "type": {
+        "const": "ORDER_SHIPPED"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "trackingNumber"
+    ]
+  },
+  "additionalProperties": true
+}

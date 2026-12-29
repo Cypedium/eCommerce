@@ -1,0 +1,85 @@
+# Builds and tests every pull request, and main after each merge. "Result" is the one check that main requires.
+# Actions are pinned to a commit, because a tag can be moved to other code. The comment names the version.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only, and no secrets: pull requests from forks run this too.
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running build. Every merge to main is built to the end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  java:
+    name: Java
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Unit tests, integration tests (Testcontainers) and the 70% line coverage gate.
+      # One module at a time: they share the runner's CPU and memory with their containers.
+      - name: Build and test
+        run: ./mvnw --batch-mode --no-transfer-progress --fail-at-end verify
+      - name: Save the test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: java-test-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Type check
+        run: pnpm lint
+      - name: Test, with the 70% line coverage gate
+        run: pnpm test:coverage
+      - name: Build
+        run: pnpm build
+
+  result:
+    name: Result
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [java, frontend]
+    # Also after a failure: a skipped check would count as passed.
+    if: always()
+    steps:
+      - name: Every job must have succeeded
+        env:
+          JAVA: ${{ needs.java.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+        run: |
+          echo "Java: $JAVA, Frontend: $FRONTEND"
+          test "$JAVA" = success && test "$FRONTEND" = success

@@ -24,9 +24,10 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | inventory-service | ✅ gRPC stock reservations (all or nothing, idempotent, 15-min expiry), admin stock API, saga events via the outbox, commit or release on payment events |
 | order-service | ✅ Redis carts priced from the catalog, idempotent checkout with gRPC stock reservation, `order.placed` via the outbox, order history, saga state from payment and fulfillment events, 15-min payment timeout |
 | payment-service | ✅ Klarna Hosted Payment Page in test mode, opened on `order.placed`; capture once both the approval and `inventory.stock-reserved` are in; status endpoint for the storefront; local payment simulator; 15-min deadline from the order |
-| fulfillment-service | ✅ Pick jobs from `payment.captured` (order and SKUs read from order-service and catalog-service), warehouse claim and pack API, label requests and results on RabbitMQ with retry and dead-letter queues, `fulfillment.shipped`; local carrier simulator until integration-service exists |
+| fulfillment-service | ✅ Pick jobs from `payment.captured` (order and SKUs read from order-service and catalog-service), warehouse claim and pack API, label requests and results on RabbitMQ with retry and dead-letter queues, `fulfillment.shipped` |
 | notification-service | ✅ Order confirmed and order shipped emails (HTML and text) over SMTP, once per order, with retries and a dead-letter queue; Mailpit catches them locally |
-| Other Java services | 🔜 Next: integration-service. Both apps already run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
+| integration-service | ✅ Shipping labels from `label.request`, at most one per order, through a carrier workflow; simulated locally. 🔜 The Logic App for PostNord and the bridge to Azure |
+| Frontends and services together | ✅ Both apps run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
 | CI, Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -72,11 +73,11 @@ flowchart LR
     APIM --> FUL
     ORD -->|gRPC reserve stock| INV
     ORD & INV & PAY & FUL --> KAFKA
-    KAFKA --> CAT & ORD & INV & PAY & FUL & NOT & INT
+    KAFKA --> CAT & ORD & INV & PAY & FUL & NOT
     FUL --> RMQ
     NOT <--> RMQ
     NOT -->|address, lines| ORD
-    RMQ --> INT
+    INT <-->|labels| RMQ
     INT --> AZ
     SVC --- PG
     ORD --- REDIS
@@ -173,6 +174,7 @@ services/order-service/     carts, checkout, orders, saga state (REST)
 services/payment-service/   payments through Klarna test mode (REST, Klarna webhook)
 services/fulfillment-service/ pick jobs, label requests, shipments (REST, RabbitMQ)
 services/notification-service/ order emails (Kafka, RabbitMQ, SMTP)
+services/integration-service/ shipping labels (RabbitMQ, carrier workflow)
 docker-compose.yml         local stack
 local/                     Keycloak realm, Postgres and Kafka init scripts
 libs/contracts/            GraphQL schema, OpenAPI specs, event schemas (contract first)
@@ -218,7 +220,7 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | Coverage (70% lines minimum) | `pnpm test:coverage` | storefront 99%, admin 96%, mock API 76%, shared 99% |
 | Type check | `pnpm lint` | TypeScript 7; ESLint returns when it supports TS 7 |
 | Build | `pnpm build` | Both apps |
-| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 76 tests, 91% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 27 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 12 tests, 94% lines; `notification-service` 14 tests, 94% lines |
+| Java build | `./mvnw verify` (needs Docker) | `platform-starter` 76 tests, 91% lines; `catalog-service` 36 tests, 93% lines; `inventory-service` 15 tests, 92% lines; `order-service` 27 tests, 93% lines; `payment-service` 12 tests, 92% lines; `fulfillment-service` 19 tests, 94% lines; `notification-service` 14 tests, 94% lines; `integration-service` 32 tests, 97% lines |
 
 ## Documents
 
@@ -246,12 +248,14 @@ Test users: `anna` and `bertil` (shoppers), `admin`, `warehouse`. Their password
 | [ADR 0011](adr/0011-payment-authorized-event.md) | `payment.authorized` stops the 15-minute saga and reservation timers |
 | [ADR 0012](adr/0012-catalog-reads-need-only-a-token.md) | Catalog reads need a valid token, but no particular role or scope |
 | [ADR 0013](adr/0013-notification-service.md) | Order emails: triggers, address read when sending, once per order, retries, SMTP |
+| [ADR 0014](adr/0014-integration-service-labels.md) | Shipping labels: carrier workflow contract, at most one label, unknown outcomes, simulator |
 | [platform-starter](../libs/platform-starter/README.md) | What every Java service gets from the shared starter |
 | [catalog-service](../services/catalog-service/README.md) | Catalog API, events, configuration |
 | [inventory-service](../services/inventory-service/README.md) | Reservation gRPC API, admin stock API, events, configuration |
 | [order-service](../services/order-service/README.md) | Cart, checkout and order APIs, saga, configuration |
 | [payment-service](../services/payment-service/README.md) | Payment status API, Klarna and the simulator, events, configuration |
-| [fulfillment-service](../services/fulfillment-service/README.md) | Pick job API, saga flow, work queues, carrier simulator, configuration |
+| [fulfillment-service](../services/fulfillment-service/README.md) | Pick job API, saga flow, work queues, configuration |
 | [notification-service](../services/notification-service/README.md) | Emails, retries, mail server settings, adding the Keycloak client |
+| [integration-service](../services/integration-service/README.md) | Label booking, unknown outcomes, carrier settings, adding the database |
 | [RabbitMQ contracts](../libs/contracts/amqp/README.md) | Work messages, retry and dead-letter topology |
 | [Event contracts](../libs/contracts/events/README.md) | Kafka event schemas and rules |

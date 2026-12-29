@@ -57,7 +57,7 @@ Most of this does not exist yet. Create folders only as the task needs them, fol
 | payment-service | Payments, refunds | REST (Klarna webhook) | `inventory.stock-reserved` |
 | fulfillment-service | Pick jobs, shipments | REST (warehouse UI) | `payment.captured`, `fulfillment.packed`, RabbitMQ `fulfillment.pick` and `label.result` |
 | notification-service | Templates, delivery log | none | `payment.captured`, `fulfillment.shipped`, RabbitMQ `notify.email`; REST → order-service ([ADR 0013](docs/adr/0013-notification-service.md)) |
-| integration-service | Kafka → Service Bus/Event Grid bridge, label requests | none | Kafka, RabbitMQ `label.request` |
+| integration-service | Label bookings; later the Kafka → Service Bus/Event Grid bridge | none | RabbitMQ `label.request`; HTTP → carrier workflow ([ADR 0014](docs/adr/0014-integration-service-labels.md)) |
 
 - A service never reads another service's database. Cross-service data comes via API or events.
 - `agent-service` is P2+; do not scaffold it in the MVP.

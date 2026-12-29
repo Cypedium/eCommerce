@@ -38,7 +38,7 @@ Several things are not settled by CLAUDE.md or the PRD:
 5. **fulfillment-service consumes its own `fulfillment.packed`.**
    - The packed click writes the status and the event in one transaction (outbox). The label request is derived from the event, the same way as the pick job.
    - The address stays in fulfillment-service's database and RabbitMQ; it never goes to Kafka.
-6. **A local carrier simulator stands in for integration-service** (`fulfillment.carrier-simulator`, on in the `local` profile only).
+6. **A local carrier simulator stands in for integration-service** (moved to integration-service 2026-12-29, [ADR 0014](0014-integration-service-labels.md)) (`fulfillment.carrier-simulator`, on in the `local` profile only).
    - It consumes `label.request` and answers with a PostNord-style tracking number (`PN#########SE`) and no tracking link, so local orders reach "Shipped" today.
    - integration-service replaces it later without changes to fulfillment-service.
    - Calling the PostNord sandbox directly from fulfillment-service was rejected: it diverges from the PRD's Logic App flow.

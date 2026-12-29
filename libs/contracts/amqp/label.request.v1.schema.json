@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aurellgoods.se/contracts/amqp/label.request.v1.schema.json",
   "title": "label.request (v1)",
-  "description": "Command: book a shipping label for a packed order and answer on the reply-to queue (label.result). Producer: fulfillment-service (on fulfillment.packed). Consumer: integration-service (Logic App, PostNord sandbox); locally the carrier simulator. message-id = orderId: book at most one label per order. Contains personal data: never log it.",
+  "description": "Command: book a shipping label for a packed order and answer on the reply-to queue (label.result). Producer: fulfillment-service (on fulfillment.packed). Consumer: integration-service, which passes it on to the carrier workflow (openapi/carrier-workflow.v1.yaml). message-id = orderId: book at most one label per order. Contains personal data: never log it.",
   "type": "object",
   "required": ["orderId", "orderNumber", "carrier", "shipTo", "lines"],
   "properties": {

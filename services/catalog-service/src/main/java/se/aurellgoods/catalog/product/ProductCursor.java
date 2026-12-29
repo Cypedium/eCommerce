@@ -15,6 +15,9 @@ import se.aurellgoods.catalog.product.CatalogException.Reason;
 public record ProductCursor(Instant createdAt, String id) {
 
     static final String INVALID = "Invalid cursor";
+    /** Far outside any creation time, and well inside what a Postgres timestamp can hold. */
+    private static final Instant EARLIEST = Instant.parse("0001-01-01T00:00:00Z");
+    private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59Z");
     private static final String VERSION = "1";
     private static final String SEPARATOR = "|";
 
@@ -34,7 +37,11 @@ public record ProductCursor(Instant createdAt, String id) {
             if (parts.length != 3 || !VERSION.equals(parts[0]) || parts[2].isEmpty()) {
                 throw invalid();
             }
-            return new ProductCursor(Instant.parse(parts[1]), parts[2]);
+            Instant createdAt = Instant.parse(parts[1]);
+            if (createdAt.isBefore(EARLIEST) || createdAt.isAfter(LATEST)) {
+                throw invalid();
+            }
+            return new ProductCursor(createdAt, parts[2]);
         } catch (IllegalArgumentException | DateTimeException e) {
             throw invalid();
         }

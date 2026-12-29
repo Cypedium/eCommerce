@@ -45,6 +45,14 @@ class ProductCursorTest {
     }
 
     @Test
+    void rejectsATimeTheDatabaseCannotHold() {
+        for (Instant time : new Instant[] {Instant.MIN, Instant.MAX}) {
+            assertThatThrownBy(() -> ProductCursor.decode(encoded("1|" + time + "|prod-1")))
+                    .isInstanceOf(CatalogException.class).hasMessage("Invalid cursor");
+        }
+    }
+
+    @Test
     void rejectsAnotherVersionABadTimeOrAMissingId() {
         for (String raw : new String[] {"2|2026-01-01T00:00:00Z|prod-1", "1|yesterday|prod-1", "1|2026-01-01T00:00:00Z|"}) {
             assertThatThrownBy(() -> ProductCursor.decode(encoded(raw)))

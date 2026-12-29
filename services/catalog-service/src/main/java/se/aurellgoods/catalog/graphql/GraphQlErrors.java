@@ -1,5 +1,6 @@
 package se.aurellgoods.catalog.graphql;
 
+import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +27,7 @@ public class GraphQlErrors {
 
     static final String INVALID_INPUT = "Invalid input";
     static final String DUPLICATE = "A product with this slug or SKU already exists";
+    private static final String UNIQUE_VIOLATION = "23505";
 
     @GraphQlExceptionHandler
     GraphQLError invalidInput(ConstraintViolationException ex, DataFetchingEnvironment env) {
@@ -43,10 +45,15 @@ public class GraphQlErrors {
         return GraphqlErrorBuilder.newError(env).errorType(type).message(ex.getMessage()).build();
     }
 
-    /** Two admins saving the same slug at once: the unique constraint catches what the pre-check could not. */
+    /**
+     * The database refused the data. A unique violation means two admins saved the same slug or SKU at once, which the
+     * pre-check cannot catch. Anything else is a value it cannot store, such as text with a NUL character.
+     */
     @GraphQlExceptionHandler
-    GraphQLError duplicate(DataIntegrityViolationException ex, DataFetchingEnvironment env) {
-        return GraphqlErrorBuilder.newError(env).errorType(ErrorType.BAD_REQUEST).message(DUPLICATE).build();
+    GraphQLError refusedByDatabase(DataIntegrityViolationException ex, DataFetchingEnvironment env) {
+        String sqlState = ex.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
+        return GraphqlErrorBuilder.newError(env).errorType(ErrorType.BAD_REQUEST)
+                .message(UNIQUE_VIOLATION.equals(sqlState) ? DUPLICATE : INVALID_INPUT).build();
     }
 
     /** Two edits of one product at the same moment: the version column let only the first through. */

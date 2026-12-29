@@ -6,10 +6,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration;
+import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientAutoConfiguration;
+import org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientWebSecurityAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.OAuth2ResourceServerWebSecurityAutoConfiguration;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import se.aurellgoods.platform.security.JwtDecoderWarmUp;
@@ -49,6 +55,21 @@ class AutoConfigurationTest {
     void warmsUpTheDecoderTheServiceUses() {
         security.withUserConfiguration(OwnDecoder.class)
                 .run(context -> assertThat(context).hasSingleBean(JwtDecoderWarmUp.class));
+    }
+
+    /** With a client registration, Spring Boot would answer with a login redirect instead of asking for a token. */
+    @Test
+    void requestsNeedABearerTokenAlsoInAServiceWithItsOwnClient() {
+        security.withConfiguration(AutoConfigurations.of(OAuth2ClientAutoConfiguration.class,
+                        OAuth2ClientWebSecurityAutoConfiguration.class, OAuth2ResourceServerAutoConfiguration.class,
+                        OAuth2ResourceServerWebSecurityAutoConfiguration.class))
+                .withUserConfiguration(OwnDecoder.class)
+                .withPropertyValues("spring.security.oauth2.client.registration.a-service.provider=identity",
+                        "spring.security.oauth2.client.registration.a-service.client-id=a-service",
+                        "spring.security.oauth2.client.registration.a-service.authorization-grant-type=client_credentials",
+                        "spring.security.oauth2.client.provider.identity.token-uri=http://identity.test/token")
+                .run(context -> assertThat(context).hasSingleBean(ClientRegistrationRepository.class)
+                        .getBeanNames(SecurityFilterChain.class).containsExactly("platformSecurityFilterChain"));
     }
 
     @Test

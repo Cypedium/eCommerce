@@ -1,0 +1,5 @@
+# Profile "local": emails go to Mailpit from docker-compose.yml (http://localhost:8025), never to a real inbox.
+spring:
+  devtools:
+    livereload:
+      enabled: false

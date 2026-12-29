@@ -1,0 +1,89 @@
+# notification-service. Defaults suit the local Docker stack; override with environment variables in Kubernetes.
+spring:
+  application:
+    name: notification-service
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${POSTGRES_PORT:5432}/notifications
+    username: notifications
+    password: ${POSTGRES_SERVICE_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest  # notification.max-event-age keeps the first start from emailing about old orders
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:shop}
+    password: ${RABBITMQ_PASSWORD:}
+    listener:
+      simple:
+        prefetch: 10
+  # Mailpit locally. In Azure: Communication Services Email over SMTP, with STARTTLS and a login.
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      # JavaMail waits forever without these.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.starttls.required: ${SMTP_STARTTLS:false}
+  # notification-service's own client-credentials token for order-service (CLAUDE.md §7).
+  security:
+    oauth2:
+      client:
+        registration:
+          notification-service:
+            provider: identity
+            client-id: ${OIDC_CLIENT_ID:notification-service}
+            client-secret: ${OIDC_CLIENT_SECRET:${KC_NOTIFICATION_SERVICE_CLIENT_SECRET:}}
+            authorization-grant-type: client_credentials
+        provider:
+          identity:
+            token-uri: ${OIDC_TOKEN_URI:http://localhost:8080/realms/shop/protocol/openid-connect/token}
+
+server:
+  port: ${PORT:8106}  # no API; every request needs a token and finds nothing
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9106}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+platform:
+  security:
+    issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8080/realms/shop}
+  outbox:
+    enabled: false  # publishes no events
+  service-client:
+    read-timeout: 5s  # order-service; nobody is waiting on an email
+  work:
+    # CLAUDE.md §6: three attempts, then the dead-letter queue. Longer waits than for pick jobs, so that a short mail
+    # outage needs no operator.
+    retry-delays: ${WORK_RETRY_DELAYS:1m,10m}
+
+notification:
+  order-service-url: ${ORDER_SERVICE_URL:http://localhost:8103}
+  storefront-url: ${STOREFRONT_URL:http://localhost:3000}
+  from: ${EMAIL_FROM:Aurell Goods <orders@aurellgoods.example>}
+  max-event-age: ${MAX_EVENT_AGE:24h}
+  topics:
+    payment-captured: payment.captured
+    shipped: fulfillment.shipped

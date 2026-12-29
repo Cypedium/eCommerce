@@ -31,6 +31,13 @@ const input: ProductInput = {
 };
 
 describe("catalog client", () => {
+  it("passes on which input fields were refused", async () => {
+    const violations = [{ field: "input.sku", message: "must match" }];
+    const { client } = setup({ errors: [{ message: "Invalid input", extensions: { violations } }] });
+    const error = await client.createProduct(input).catch((failure: unknown) => failure);
+    expect((error as TestError).problem).toMatchObject({ detail: "Invalid input", violations });
+  });
+
   it("sends each call as a named operation with its query and variables", async () => {
     const { client, sent } = setup({ data: { products: [{ id: "p1" }] } });
     expect(await client.products("kitchen")).toEqual([{ id: "p1" }]);

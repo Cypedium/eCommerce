@@ -24,7 +24,7 @@ GraphQL at `POST /graphql`. The schema is the contract [libs/contracts/graphql/c
 - **Validation:** slug and SKU formats, price ≥ 0, `SEK` only, 1–10 existing categories, and http(s) URLs only. URLs end up in `src` and `href` attributes in the storefront.
 - **Query limit:** a request may cost at most 150: 20 per top-level field and 1 per field below it. That is about three full product reads. More is refused before anything runs, so one request cannot take all database connections. Introspection costs 20.
 - **Errors:** GraphQL errors with `extensions.classification`:
-  - `BAD_REQUEST` (invalid input, duplicates, a product edited by someone else since `expectedVersion`, an invalid cursor or `first` outside 1–200), with `extensions.violations: [{field, message}]` for input fields and no echoed values
+  - `BAD_REQUEST` (invalid input, duplicates, a product edited by someone else since `expectedVersion`, an invalid cursor or `first` outside 1–200), with `extensions.violations: [{field, message}]` for input fields and no echoed values. A value that passes validation but that the database cannot store is also `Invalid input`
   - `NOT_FOUND`
   - `FORBIDDEN` (wrong role)
   - `ExecutionAborted` (over the query limit)

@@ -7,6 +7,7 @@ import { ApiError, errorMessage } from "../services/http";
 import {
   activeCredit,
   emptyForm,
+  errorsFromViolations,
   formFromProduct,
   slugify,
   toProductInput,
@@ -70,12 +71,28 @@ const onNameInput = () => {
   if (!slugTouched.value) form.slug = slugify(form.name);
 };
 
+const FIX_FIELDS = "Fix the highlighted fields.";
+
+/** Shows a refused save, next to the fields it is about when the service names them. */
+const showFailure = (error: unknown) => {
+  const violations = error instanceof ApiError ? (error.problem.violations ?? []) : [];
+  if (violations.length === 0) {
+    failure.value = errorMessage(error);
+    return;
+  }
+  const refused = errorsFromViolations(form, violations);
+  errors.value = refused.errors;
+  const highlighted = Object.keys(refused.errors).length > 0 ? [FIX_FIELDS] : [];
+  const other = refused.other.length > 0 ? [`The server refused ${refused.other.join("; ")}.`] : [];
+  failure.value = [...highlighted, ...other].join(" ");
+};
+
 const save = async () => {
   message.value = "";
   failure.value = "";
   errors.value = validateForm(form);
   if (Object.keys(errors.value).length > 0) {
-    failure.value = "Fix the highlighted fields.";
+    failure.value = FIX_FIELDS;
     return;
   }
   saving.value = true;
@@ -92,7 +109,7 @@ const save = async () => {
       await loadStock(created.id);
     }
   } catch (error) {
-    failure.value = errorMessage(error);
+    showFailure(error);
   } finally {
     saving.value = false;
   }
@@ -164,12 +181,13 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
           <textarea id="description" v-model="form.description" rows="4" :aria-invalid="!!errors.description" :aria-describedby="describedBy('description')" />
           <p v-if="errors.description" id="description-error" class="field-error">{{ errors.description }}</p>
         </div>
-        <fieldset class="field">
+        <fieldset class="field" :aria-describedby="describedBy('categorySlugs')">
           <legend>Categories</legend>
           <label v-for="category in categories" :key="category.id" class="checkbox">
             <input v-model="form.categorySlugs" type="checkbox" :value="category.slug" />
             {{ category.name }}
           </label>
+          <p v-if="errors.categorySlugs" id="categorySlugs-error" class="field-error">{{ errors.categorySlugs }}</p>
         </fieldset>
         <div class="grid-2">
           <div class="field">
@@ -186,7 +204,10 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
             <p v-if="errors.imageAlt" id="imageAlt-error" class="field-error">{{ errors.imageAlt }}</p>
           </div>
         </div>
-        <fieldset class="field">
+        <p v-if="form.otherImages.length > 0" class="hint">
+          More photos on this product: {{ form.otherImages.length }}. Saving keeps them. If you clear the image URL, the next photo becomes the main one.
+        </p>
+        <fieldset class="field" :aria-describedby="describedBy('attributes')">
           <legend>Attributes</legend>
           <div v-for="(attribute, index) in form.attributes" :key="index" class="attribute-row">
             <label :for="`attr-name-${index}`" class="visually-hidden">Attribute {{ index + 1 }} name</label>
@@ -198,6 +219,7 @@ const describedBy = (field: keyof FormErrors) => (errors.value[field] ? `${field
             </button>
           </div>
           <button type="button" class="button button-secondary button-small" @click="addAttribute">Add attribute</button>
+          <p v-if="errors.attributes" id="attributes-error" class="field-error">{{ errors.attributes }}</p>
         </fieldset>
 
         <p v-if="failure" class="alert alert-danger" role="alert">{{ failure }}</p>

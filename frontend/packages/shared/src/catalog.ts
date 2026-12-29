@@ -1,4 +1,4 @@
-import type { Category, EditableProduct, Problem, Product, ProductInput, ProductSummary } from "./types.ts";
+import type { Category, EditableProduct, Problem, Product, ProductInput, ProductSummary, Violation } from "./types.ts";
 
 /**
  * Client for catalog-service GraphQL (libs/contracts/graphql/catalog.graphqls), shared by the storefront BFF and the
@@ -51,7 +51,7 @@ export const CATALOG_PAGE_SIZE = 200;
 
 export interface GraphqlResponse {
   data?: unknown;
-  errors?: { message: string; extensions?: { status?: number } }[];
+  errors?: { message: string; extensions?: { status?: number; violations?: Violation[] } }[];
 }
 
 /**
@@ -88,7 +88,7 @@ export const createCatalogClient = (send: GraphqlTransport, toError: (problem: P
     const [error] = body.errors ?? [];
     if (error || !body.data) {
       const status = error?.extensions?.status ?? BAD_GATEWAY;
-      throw toError({ title: "Catalog error", status, detail: error?.message });
+      throw toError({ title: "Catalog error", status, detail: error?.message, violations: error?.extensions?.violations });
     }
     return body.data as T;
   };

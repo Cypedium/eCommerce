@@ -191,10 +191,18 @@ export interface SessionUser {
 }
 
 /** RFC 7807 problem details, as returned by every service. */
+/** One refused input field, e.g. `input.images[0].url`. */
+export interface Violation {
+  field: string;
+  message: string;
+}
+
 export interface Problem {
   type?: string;
   title: string;
   status: number;
   detail?: string;
   instance?: string;
+  /** Set by catalog-service when an input is refused field by field. */
+  violations?: Violation[];
 }

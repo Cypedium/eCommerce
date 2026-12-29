@@ -222,6 +222,28 @@ describe("mock store saga", () => {
     expect(store.updateProduct("prod-1004", input, saved.version).version).toBe(saved.version + 1);
   });
 
+  it("accepts every seeded product as it is, and refuses a lowercase SKU or no category", () => {
+    const { store } = setup();
+    const inputs = store.listProducts(undefined, 200).map((product) => ({
+      id: product.id,
+      input: {
+        slug: product.slug,
+        sku: product.sku,
+        name: product.name,
+        description: product.description,
+        priceAmount: (product.compareAtPrice ?? product.price).amount,
+        currency: "SEK",
+        categorySlugs: product.categories.map((category) => category.slug),
+        images: product.images,
+        attributes: product.attributes,
+      },
+    }));
+    expect(inputs.filter(({ id, input }) => status(() => store.updateProduct(id, input)) !== 200)).toEqual([]);
+    const { id, input } = inputs[0]!;
+    expect(status(() => store.updateProduct(id, { ...input, sku: "lower-1" }))).toBe(400);
+    expect(status(() => store.updateProduct(id, { ...input, categorySlugs: [] }))).toBe(400);
+  });
+
   it("refuses to set stock that changed since it was read", () => {
     const { store } = setup();
     const { onHand } = store.getStock("prod-1004");

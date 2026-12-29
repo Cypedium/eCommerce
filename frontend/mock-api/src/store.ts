@@ -68,6 +68,7 @@ export interface StoreOptions {
 }
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SKU_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 
 /** Runs a shared parser and answers 400 with its message when the input breaks a rule. */
 const parsed = <T>(parse: (value: unknown) => T, value: unknown): T => {
@@ -81,7 +82,8 @@ const parsed = <T>(parse: (value: unknown) => T, value: unknown): T => {
 
 const validateProductInput = (input: ProductInput): void => {
   if (!SLUG_PATTERN.test(input.slug)) throw badRequest("slug must be lowercase words separated by dashes");
-  if (!input.sku.trim()) throw badRequest("sku is required");
+  if (!SKU_PATTERN.test(input.sku)) throw badRequest("sku must be uppercase words separated by dashes");
+  if (input.categorySlugs.length === 0) throw badRequest("categorySlugs needs at least one category");
   if (!input.name.trim()) throw badRequest("name is required");
   if (!Number.isInteger(input.priceAmount) || input.priceAmount < 0) {
     throw badRequest("priceAmount must be a non-negative integer in minor units");

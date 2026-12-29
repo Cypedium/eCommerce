@@ -1,6 +1,6 @@
 import type { Product } from "@shop/shared";
 import { describe, expect, it } from "vitest";
-import { activeCredit, categoryNames, emptyForm, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
+import { activeCredit, categoryNames, emptyForm, errorsFromViolations, formFromProduct, parsePrice, slugify, toProductInput, validateForm } from "../src/utils/product-form";
 
 const product: Product = {
   id: "p1",
@@ -71,7 +71,53 @@ describe("product form", () => {
   });
 
   it("reports every missing field on an empty form", () => {
-    expect(Object.keys(validateForm(emptyForm())).sort()).toEqual(["description", "name", "price", "sku", "slug"]);
+    expect(Object.keys(validateForm(emptyForm())).sort()).toEqual(["categorySlugs", "description", "name", "price", "sku", "slug"]);
+  });
+
+  it("keeps the photos after the first, also when the first is changed or cleared", () => {
+    const others = [
+      { url: "https://img.test/2.jpg", alt: "Folded", credit: { creator: "Jane", license: "CC0", licenseUrl: "https://l.test", sourceUrl: "https://s.test" } },
+      { url: "https://img.test/3.jpg", alt: "Close-up", credit: null },
+    ];
+    const form = formFromProduct({ ...product, images: [...product.images, ...others] });
+    expect(toProductInput(form).images).toEqual([...product.images, ...others]);
+    expect(toProductInput({ ...form, imageUrl: "https://img.test/new.jpg" }).images.slice(1)).toEqual(others);
+    expect(toProductInput({ ...form, imageUrl: " " }).images).toEqual(others);
+  });
+
+  it.each([
+    ["sku", { sku: "hom-blk" }],
+    ["sku", { sku: "A".repeat(65) }],
+    ["slug", { slug: "a".repeat(201) }],
+    ["name", { name: "a".repeat(201) }],
+    ["description", { description: "a".repeat(4001) }],
+    ["price", { price: "21474836.48" }],
+    ["categorySlugs", { categorySlugs: [] }],
+    ["categorySlugs", { categorySlugs: Array.from({ length: 11 }, (_, i) => `c${i}`) }],
+    ["imageUrl", { imageUrl: "https://img.test/a b.jpg" }],
+    ["imageUrl", { imageUrl: `https://${"a".repeat(2000)}` }],
+    ["imageAlt", { imageAlt: "a".repeat(301) }],
+    ["attributes", { attributes: Array.from({ length: 31 }, () => ({ name: "a", value: "b" })) }],
+    ["attributes", { attributes: [{ name: "a".repeat(101), value: "b" }] }],
+    ["attributes", { attributes: [{ name: "a", value: "b".repeat(301) }] }],
+  ])("explains a %s the service would refuse", (field, change) => {
+    expect(validateForm({ ...formFromProduct(product), ...change })).toEqual({ [field]: expect.any(String) });
+  });
+
+  it("accepts values at the service's limits", () => {
+    const form = { ...formFromProduct(product), name: "a".repeat(200), sku: "A".repeat(64), price: "21474836.47" };
+    expect(validateForm(form)).toEqual({});
+  });
+
+  it("maps the service's refused fields to the form, and lists the rest", () => {
+    const fields = ["input.sku", "input.priceAmount", "input.images[0].url", "input.images[0].alt", "input.images[1].url", "input.categorySlugs[0].<list element>", "input.attributes[2].name", "input.currency"];
+    const violations = fields.map((field) => ({ field, message: "is wrong" }));
+    const { errors, other } = errorsFromViolations(formFromProduct(product), violations);
+    expect(Object.keys(errors).sort()).toEqual(["attributes", "categorySlugs", "imageAlt", "imageUrl", "price", "sku"]);
+    expect(errors.sku).toBe("The server refused this: is wrong.");
+    expect(other).toEqual(["images[1].url: is wrong", "currency: is wrong"]);
+    // Without a main photo, the first one sent is one the form does not show.
+    expect(errorsFromViolations(emptyForm(), [violations[2]!]).other).toEqual(["images[0].url: is wrong"]);
   });
 
   it("requires alt text when there is an image", () => {

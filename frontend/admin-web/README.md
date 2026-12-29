@@ -8,7 +8,7 @@ One Vue 3 SPA for store admins and warehouse staff, with role-based routes (Vite
 | --- | --- | --- |
 | `/orders` | `admin` | Order dashboard: counts by status, filter by status and date (ADM-1). Refreshes every 10 s |
 | `/orders/:id` | `admin` | Status history of every saga step and the failed step, if any |
-| `/products`, `/products/new`, `/products/:id` | `admin` | Create and edit products (catalog GraphQL mutations), see stock levels and set stock on hand. A save is refused if someone else changed the product, or the stock changed, since the page showed it |
+| `/products`, `/products/new`, `/products/:id` | `admin` | Create and edit products (catalog GraphQL mutations), see stock levels and set stock on hand. A save is refused if someone else changed the product, or the stock changed, since the page showed it. Fields the service refuses are marked in the form. Only the first photo can be edited; saving keeps the others |
 | `/warehouse` | `warehouse`, `admin` | Pick queue: workers claim the oldest job, tick off items, and mark it packed or release it. Admins see the queue and can release any claimed job. Large touch targets for tablets |
 | `/` | any staff | Sends admins to `/orders`, warehouse staff to `/warehouse` |
 

@@ -422,6 +422,42 @@ class CatalogServiceIT {
     }
 
     @Test
+    void ofSimultaneousCreatesWithOneSlugOnlyOneIsSavedAndTheOthersAreToldWhy() {
+        List<CompletableFuture<ResponseEntity<String>>> creates = IntStream.range(0, 6)
+                .mapToObj(i -> CompletableFuture.supplyAsync(
+                        () -> post("admin", CREATE, Map.of("input", input("same-slug-mug", "SAME-SLUG-" + i))))).toList();
+
+        List<JsonNode> answers = creates.stream().map(create -> json.readTree(create.join().getBody())).toList();
+        assertThat(answers).filteredOn(answer -> answer.path("errors").isMissingNode()).hasSize(1);
+        assertThat(answers).filteredOn(answer -> !answer.path("errors").isMissingNode()).hasSize(5)
+                .allSatisfy(answer -> assertThat(answer.get("errors").get(0).get("message").asString())
+                        .contains("slug").contains("already exists"));
+    }
+
+    @Test
+    void aValueTheDatabaseCannotStoreIsNotReportedAsADuplicate() {
+        Map<String, Object> input = new java.util.HashMap<>(input("nul-mug", "NUL-1"));
+        input.put("description", "A mug\0for tests.");
+
+        JsonNode error = firstError(post("admin", CREATE, Map.of("input", input)));
+
+        assertThat(classification(error)).isEqualTo("BAD_REQUEST");
+        assertThat(error.get("message").asString()).isEqualTo("Invalid input");
+    }
+
+    @Test
+    void allPhotosAreKeptInOrder() {
+        Map<String, Object> input = new java.util.HashMap<>(input("gallery-mug", "GALLERY-1"));
+        input.put("images", IntStream.range(0, 3)
+                .mapToObj(i -> Map.of("url", "https://example.org/" + i + ".jpg", "alt", "Photo " + i)).toList());
+
+        String id = data("admin", CREATE, Map.of("input", input)).get("createProduct").get("id").asString();
+        JsonNode saved = data("admin", UPDATE, Map.of("id", id, "input", input)).get("updateProduct");
+
+        assertThat(saved.get("images").findValuesAsString("alt")).containsExactly("Photo 0", "Photo 1", "Photo 2");
+    }
+
+    @Test
     void invalidInputIsRejectedWithoutEchoingValues() {
         Map<String, Object> input = new java.util.HashMap<>(input("Bad Slug!", "sku lower"));
         input.put("priceAmount", -5);

@@ -197,8 +197,9 @@ If Maven fails with `PKIX path building failed`, an antivirus or proxy is inspec
 | Java | `./mvnw verify` |
 | Frontend | `pnpm lint`, `pnpm test:coverage`, `pnpm build` |
 | Result | Passes only if both passed. This is the check to require for `main`. |
+| End to end | The [end-to-end test](tests/e2e/README.md) against the whole stack. Not required yet, until it has proved stable. |
 
-When Java tests fail, their reports are attached to the run for 7 days. The workflow uses no secrets and can only read the code. The end-to-end test and the image scan do not run in CI yet.
+When Java tests fail, their reports are attached to the run for 7 days. The workflow uses no secrets and can only read the code. The image scan does not run in CI yet.
 
 ### Nightly test reports (planned)
 

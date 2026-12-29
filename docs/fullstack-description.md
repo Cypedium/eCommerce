@@ -28,7 +28,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | notification-service | ✅ Order confirmed and order shipped emails (HTML and text) over SMTP, once per order, with retries and a dead-letter queue; Mailpit catches them locally |
 | integration-service | ✅ Shipping labels from `label.request`, at most one per order, through a carrier workflow; simulated locally. 🔜 The Logic App for PostNord and the bridge to Azure |
 | Frontends and services together | ✅ Both apps run against the Java services through the local gateway; after checkout the storefront BFF waits for the payment page. |
-| CI: build, tests and type check on every pull request | ✅ |
+| CI: build, tests, type check and the end-to-end test on every pull request | ✅ |
 | Helm, AKS, Azure integration | 🔜 Later in P1 |
 
 ## Architecture
@@ -146,7 +146,7 @@ The order's path through the services: [dataflow.md](dataflow.md). Sign-in step 
 | --- | --- | --- | --- |
 | Docker | Engine 29.10 (local) | Containers, local stack via Docker Compose | ✅ |
 | GitHub | — | Repository, pull requests | ✅ |
-| GitHub Actions | — | CI: build, tests, type check. The image scan comes later. | ✅ |
+| GitHub Actions | — | CI: build, tests, type check, end-to-end test. The image scan comes later. | ✅ |
 | Kubernetes (AKS) | 1.37 | Hosting | 🔜 |
 | Helm | 4 | Charts | 🔜 |
 | Argo CD | 3.6 | GitOps deploys | 🔜 |

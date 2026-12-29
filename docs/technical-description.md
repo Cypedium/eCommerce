@@ -438,7 +438,7 @@ Except for CI, nothing below is built yet; it is pinned in [CLAUDE.md](../CLAUDE
 | Data | Azure Database for PostgreSQL Flexible Server (version 19, or 18 if 19 is not offered) |
 | Integration | integration-service bridges Kafka to Service Bus and Event Grid; Logic Apps (Standard) call the PostNord sandbox |
 | Observability | OpenTelemetry Java agent on every image; Prometheus, Grafana and Azure Monitor |
-| CI | GitHub Actions. Build, tests and type check already run on every pull request ([ci.yml](../.github/workflows/ci.yml)); the end-to-end test and the image scan are still to come. |
+| CI | GitHub Actions. Build, tests, type check and the end-to-end test already run on every pull request ([ci.yml](../.github/workflows/ci.yml)); the image scan is still to come. |
 
 MVP targets still to be measured with load tests:
 

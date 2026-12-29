@@ -3,7 +3,7 @@ import {
   GATEWAY_URL,
   ISSUER_URL,
   MAILPIT_URL,
-  PAYMENT_PAGES_URL,
+  PAYMENT_PAGES_PATH,
   SERVICE_HEALTH_PORTS,
   STOREFRONT_URL,
   testUserPassword,
@@ -42,7 +42,7 @@ const adminUsesTheGateway: Check = async () => {
 
 /** With Klarna instead of the simulator there is no page on this path, so the API refuses the call for lack of a token. */
 const paymentsAreSimulated: Check = async () => {
-  const response = await get(`${PAYMENT_PAGES_URL}unknown`).catch(() => null);
+  const response = await get(`${GATEWAY_URL}${PAYMENT_PAGES_PATH}unknown`).catch(() => null);
   if (response?.status === 404 && response.headers.get("content-type")?.startsWith("text/html")) return undefined;
   return "payment-service does not use its payment simulator: remove PAYMENT_PROVIDER from .env and start it with the local profile";
 };

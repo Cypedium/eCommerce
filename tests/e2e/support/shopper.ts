@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { signIn, type Shopper } from "./sign-in.ts";
-import { PAYMENT_PAGES_URL, STOREFRONT_URL } from "./stack.ts";
+import { PAYMENT_PAGES_PATH, STOREFRONT_URL } from "./stack.ts";
 
 export interface Product {
   id: string;
@@ -36,7 +36,9 @@ export const checkOut = async (page: Page, shopper: Shopper, product: Product): 
   await page.getByLabel("City").fill("Stockholm");
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await page.waitForURL((url) => url.origin !== STOREFRONT_URL);
-  expect(page.url(), "The storefront must use the gateway: check frontend/storefront-web/.env").toContain(PAYMENT_PAGES_URL);
+  expect(new URL(page.url()).pathname, "Not the payment simulator: does frontend/storefront-web/.env still point at the mock API?").toContain(
+    PAYMENT_PAGES_PATH,
+  );
 };
 
 /** Answers on the payment simulator's page and returns to the order's page in the storefront. */

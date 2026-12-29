@@ -10,8 +10,8 @@ export const ADMIN_URL = "http://localhost:5174";
 export const ISSUER_URL = "http://localhost:8080/realms/shop";
 export const MAILPIT_URL = "http://localhost:8025";
 export const GATEWAY_URL = `http://localhost:${process.env.GATEWAY_PORT || "8000"}`;
-/** Pages of payment-service's payment simulator. */
-export const PAYMENT_PAGES_URL = `${GATEWAY_URL}/v1/test-payments/`;
+/** Path of the payment simulator's pages. The browser reaches them on payment-service's own address (PAYMENT_PUBLIC_URL). */
+export const PAYMENT_PAGES_PATH = "/v1/test-payments/";
 
 /** Management port of each service (health probes without a token). */
 export const SERVICE_HEALTH_PORTS = {

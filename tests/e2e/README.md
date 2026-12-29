@@ -36,6 +36,7 @@ pnpm --dir tests/e2e test --headed    # watch it
 - Each run adds two orders and sells one unit of *Linen tea towels, 2-pack*. Set new stock in the admin app when it runs out.
 - **The pick queue must be empty,** because a worker can only claim the oldest order. Otherwise the test stops before it orders anything. If a run fails between payment and packing, pack that order by hand before the next run.
 - **The carts of `anna` and `bertil` must be empty.** A run that fails before checkout can leave a product there.
+- **An order left unpaid** by a failed run is cancelled after 15 minutes. If that happens during a later run, its returned unit can fail the stock check once.
 
 ## When it fails
 

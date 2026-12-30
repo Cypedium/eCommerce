@@ -7,7 +7,7 @@ export interface AppConfig {
   catalogGraphqlUrl: string;
   oidcAuthority: string;
   oidcClientId: string;
-  /** Optional. Warehouse staff sign in on the storefront and return there after signing out. */
+  /** Optional. Everyone returns to the storefront after signing out. */
   storefrontUrl?: string;
 }
 

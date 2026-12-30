@@ -64,6 +64,6 @@ Point the apps at APIM (or the local gateway) and the identity provider instead 
 - storefront: `NUXT_API_BASE_URL`, `NUXT_CATALOG_GRAPHQL_URL`, `NUXT_OIDC_ISSUER`, `NUXT_OIDC_CLIENT_ID`, `NUXT_OIDC_CLIENT_SECRET`, and `NUXT_OIDC_SCOPE=openid profile email` with Keycloak (see the [storefront README](storefront-web/README.md))
 - admin: the values in `/config.json` (written by the container at start-up), including `storefrontUrl` so warehouse staff return to the storefront when they sign out
 
-Warehouse staff who sign in on the storefront are sent straight to the admin app's pick queue (`NUXT_ADMIN_WEB_URL`); the shop keeps no session for them.
+Staff who sign in on the storefront are sent straight to the admin app (`NUXT_ADMIN_WEB_URL`), admins to the orders and warehouse staff to the pick queue; the shop keeps no session for them.
 
 The API shapes come from [`libs/contracts`](../libs/contracts).

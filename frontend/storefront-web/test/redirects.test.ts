@@ -37,7 +37,11 @@ describe("postLoginRedirect", () => {
     expect(postLoginRedirect(["warehouse"], "/", `${admin}/`)).toBe("http://localhost:5174/warehouse");
   });
 
-  it.each([[["customer"]], [["customer", "warehouse"]], [["admin"]], [[]]] as const)(
+  it.each([[["admin"]], [["admin", "warehouse"]]] as const)("sends %j to the admin-web orders page", (roles) => {
+    expect(postLoginRedirect(roles, "/checkout", admin)).toBe("http://localhost:5174/orders");
+  });
+
+  it.each([[["customer"]], [["customer", "warehouse"]], [["customer", "admin"]], [[]]] as const)(
     "keeps %j on the requested shop page",
     (roles) => {
       expect(postLoginRedirect(roles, "/orders", admin)).toBe("/orders");
@@ -46,9 +50,11 @@ describe("postLoginRedirect", () => {
 });
 
 describe("belongsInAdminWeb", () => {
-  it("is true only for warehouse staff who are not also customers", () => {
+  it("is true only for staff who are not also customers", () => {
     expect(belongsInAdminWeb(["warehouse"])).toBe(true);
     expect(belongsInAdminWeb(["customer", "warehouse"])).toBe(false);
-    expect(belongsInAdminWeb(["admin"])).toBe(false);
+    expect(belongsInAdminWeb(["admin"])).toBe(true);
+    expect(belongsInAdminWeb(["customer", "admin"])).toBe(false);
+    expect(belongsInAdminWeb([])).toBe(false);
   });
 });

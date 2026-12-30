@@ -54,6 +54,11 @@ describe("user manager", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it("returns to the storefront after sign-out when one is configured", () => {
+    const settings = createUserManager({ ...config, storefrontUrl: "https://shop.test" }).settings;
+    expect(settings.post_logout_redirect_uri).toBe("https://shop.test/");
+  });
+
   it.each([
     [{ returnTo: "/orders/1" }, "/orders/1"],
     [{ returnTo: "//evil.test" }, "/"],
@@ -102,16 +107,8 @@ describe("auth store", () => {
     expect(auth.user?.roles).toEqual(["admin"]);
   });
 
-  it("sends warehouse staff back to the storefront after sign-out", async () => {
-    const { manager, asManager } = fakeManager(oidcUser(["warehouse"]));
-    const auth = useAuthStore();
-    await auth.init(asManager, { storefrontUrl: "https://shop.test" });
-    await auth.signOut();
-    expect(manager.signoutRedirect).toHaveBeenCalledWith({ id_token_hint: "id-1", post_logout_redirect_uri: "https://shop.test/" });
-  });
-
-  it("signs out at the identity provider with the ID token as hint", async () => {
-    const { manager, asManager } = fakeManager(oidcUser(["admin"]));
+  it.each([["admin"], ["warehouse"], ["customer"]])("signs %s out at the identity provider with the ID token as hint", async (role) => {
+    const { manager, asManager } = fakeManager(oidcUser([role]));
     const auth = useAuthStore();
     await auth.init(asManager);
     await auth.signOut();

@@ -280,7 +280,7 @@ Roles become `ROLE_<role>`, and `scope`/`scp` become `SCOPE_<scope>`. Endpoints 
 | Client | Type | Flow | Tokens carry |
 | --- | --- | --- | --- |
 | `storefront-web` | Confidential | Authorization Code + PKCE on the Nuxt server (BFF). The browser gets only an HttpOnly session cookie. Staff are sent on to admin-web (admins to `/orders`, warehouse staff to `/warehouse`) and get no shop session. Against local Keycloak it signs in without `offline_access`, which would leave only an offline session and end single sign-on to admin-web. | Shopper's roles. The BFF's own `catalog.read` token for all catalog reads. |
-| `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only. Warehouse staff return to the storefront after signing out (`storefrontUrl`), so Keycloak allows both apps as post-logout targets. | `admin` or `warehouse` |
+| `admin-web` | Public | Authorization Code + PKCE in the browser (`oidc-client-ts`), tokens in memory only. Everyone returns to the storefront after signing out (`storefrontUrl`), so Keycloak allows both apps as post-logout targets. | `admin` or `warehouse` |
 | `order-service` | Confidential, service account only | Client credentials | `catalog.read`, `inventory.reserve` |
 | `fulfillment-service` | Confidential, service account only | Client credentials | `orders.read`, `catalog.read` |
 | `notification-service` | Confidential, service account only | Client credentials | `orders.read` |
@@ -367,7 +367,7 @@ Every bean backs off when a service defines its own.
 | Rendering | Catalog and product pages server-rendered with title, meta description and structured data. Targets: Lighthouse SEO ≥ 90 and WCAG 2.1 AA. | Client-side, role-based routes (admin pages, warehouse pick queue) |
 | API access | Only from the Nitro server (BFF). GraphQL is called with `fetch`, not Apollo ([ADR 0001](adr/0001-mvp-frontend.md)). | From the browser with the in-memory token |
 | Configuration | Runtime config (`NUXT_*` environment variables) | `/config.json` loaded at startup |
-| Sign-in hand-off | Staff who sign in here go on to admin-web (`NUXT_ADMIN_WEB_URL`): admins to the orders, warehouse staff to the pick queue | Warehouse staff go back to the storefront after signing out (`storefrontUrl`) |
+| Sign-in hand-off | Staff who sign in here go on to admin-web (`NUXT_ADMIN_WEB_URL`): admins to the orders, warehouse staff to the pick queue | Everyone goes back to the storefront after signing out (`storefrontUrl`) |
 | State | Pinia | Pinia |
 | Catalog reads | BFF cache per pod: fresh 30 s, stale up to 5 min while one call reloads it, failures never cached. List pages load product summaries, not whole products ([ADR 0008](adr/0008-storefront-bff-performance-and-validation.md)). | Uncached, always current |
 | Request bodies | Parsed in the BFF with the shared rules before any service call; a broken rule gives `400` with a problem detail naming the field. The checkout form shows the same messages per field. | Checked by the services |

@@ -156,7 +156,7 @@ With the Docker stack and all seven services running, point both apps at the gat
 2. **Admin:** in `frontend/admin-web/config.local.json`, set `apiBaseUrl` to `http://localhost:8000` and `catalogGraphqlUrl` to `http://localhost:8000/catalog/graphql`, with Keycloak as `oidcAuthority` (see `config.local.example.json`).
 3. Restart the storefront and the admin app. The storefront must run on port 3000: Keycloak accepts its sign-in callback only there.
 
-Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The `warehouse` user can sign in on the storefront too: it sends them straight to the admin app's pick queue, and signing out there brings them back to the storefront. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
+Then walk the order flow as in [frontend/README.md](frontend/README.md#walk-the-mvp-flow), signed in with the Keycloak test users: `anna` checks out, `warehouse` packs. The `warehouse` user can sign in on the storefront too: it sends them straight to the admin app's pick queue, and signing out there brings them back to the storefront. The `admin` user is sent to the admin app's orders page in the same way, but stays in the admin app after signing out. The payment page is payment-service's local simulator. About a second after **Mark packed**, the carrier simulator ships the order with a tracking number.
 
 A service that is not running gives `503 Service Unavailable` from the gateway.
 

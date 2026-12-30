@@ -72,9 +72,10 @@ describe("BFF sign-in", () => {
     expect(await session()).toBeNull();
   });
 
-  it("keeps admins in the shop after sign-in", async () => {
-    const callback = await browser.signIn(ADA, "/orders");
-    expect(callback.headers.get("location")).toBe("/orders");
+  it("sends admins to the orders page in admin-web after sign-in", async () => {
+    const callback = await browser.signIn(ADA, "/checkout");
+    expect(callback.headers.get("location")).toBe(`${ADMIN_WEB}/orders`);
+    expect(await session()).toBeNull();
   });
 
   it("never redirects off-site after sign-in", async () => {
@@ -406,8 +407,8 @@ describe("BFF shopper cart, checkout and orders", () => {
     expect((await browser.request("POST", "/api/checkout", {})).status).toBe(401);
   });
 
-  it("answers 403 when a staff account uses shopper endpoints", async () => {
-    await browser.signIn(ADA);
+  it("answers 403 when an account without the customer role uses shopper endpoints", async () => {
+    await browser.signIn({ ...ADA, roles: [] });
     expect((await browser.request("GET", "/api/orders")).status).toBe(403);
   });
 });

@@ -17,7 +17,7 @@ Phase **P1 (MVP), walking skeleton**: one signed-in shopper buys one product and
 | Mock API | ✅ Stands in for APIM, the services and sign-in, for frontend work without the Java services |
 | Local gateway | ✅ nginx on port 8000 stands in for APIM, so both apps run against the Java services |
 | Local stack (Docker) | ✅ Kafka, RabbitMQ, PostgreSQL, Redis, Keycloak, Mailpit |
-| Sign-in | ✅ Both apps sign in with Keycloak locally. Warehouse staff who sign in at the storefront go straight to the warehouse page in admin-web, and back to the storefront when they sign out. |
+| Sign-in | ✅ Both apps sign in with Keycloak locally. Staff who sign in at the storefront go straight to admin-web: admins to the orders page, warehouse staff to the warehouse page. Warehouse staff return to the storefront when they sign out. |
 | Contracts | ✅ GraphQL, OpenAPI, the inventory gRPC service, every saga event schema and the RabbitMQ work messages |
 | Shared Java starter | ✅ `platform-starter`: JWT security, problem-detail errors, health probes, transactional outbox, idempotent consumers |
 | catalog-service | ✅ GraphQL catalog on Postgres, cursor-paged product list, admin mutations, stock from `inventory.stock-changed`; runs locally against Keycloak and Kafka |

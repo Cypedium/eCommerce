@@ -20,4 +20,4 @@ config.local.json
 Thumbs.db
 .idea/
 
-cv/.*
+/cv/
